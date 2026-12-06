@@ -154,13 +154,23 @@ class Engine:
     def run(self, task: Task) -> Task:
         if task.status == "승인대기":
             raise PermissionError("승인 전에는 실행할 수 없습니다 ([시작] 필요)")
-        if task.status in ("중지", "한도대기", "막힘"):  # 막힘은 설정을 고친 뒤 막힌 단계부터 다시
+        resumed = task.status in ("중지", "한도대기", "막힘")
+        if resumed:  # 막힘은 설정을 고친 뒤 막힌 단계부터 다시
+            before = task.status
             if task.status == "막힘" and task.step < len(task.steps):
                 task.steps[task.step]["상태"] = "대기"
                 task.step_retries = 0
             task.status, task.reason, task.wait_until = "진행", "", None
         if task.status != "진행":
+            self._emit(task, f"실행하지 않음: 상태가 '{task.status}'입니다")
             return task
+        if task.step >= len(task.steps):
+            self._emit(task, "남은 단계가 없어 마무리(보고서)만 합니다")
+        elif resumed:
+            self._emit(task, f"▶ 이어서 시작: {task.step + 1}단계부터 ({before} → 진행, "
+                             f"이미 끝난 {task.step}개 단계는 건너뜀)")
+        else:
+            self._emit(task, f"▶ 시작: 전체 {len(task.steps)}단계")
         t0 = time.time()
         base_elapsed = task.elapsed_sec
         steps = task.steps
@@ -171,16 +181,24 @@ class Engine:
                 return self._pause(task, *stop)
             st = steps[task.step]
             st["상태"] = "진행"
-            self._emit(task, "단계 시작")
+            tools_txt = ", ".join(st["도구"])
+            again = f" — 다시 하기 {task.step_retries}회째" if task.step_retries else ""
+            ai = " (두뇌 사용: 1~수 분 걸릴 수 있음)" if any(
+                self.tools.tools.get(t, {}).get("claude") for t in st["도구"]) else " (내장 도구: 몇 초)"
+            self._emit(task, f"{st['번호']}단계 시작: {st['할일']} [{tools_txt}]{ai}{again}")
             outcome = self._run_step(task, st)
             if outcome == "done":
                 st["상태"] = "완료"
                 task.step += 1
                 task.step_retries = 0
                 task.save()  # 체크포인트
-                self._emit(task, "단계 완료")
+                last = task.results[-1] if task.results else {}
+                self._emit(task, f"{st['번호']}단계 완료 ✅", result=last)
             elif outcome == "retry":
                 task.save()
+                last = task.results[-1] if task.results else {}
+                self._emit(task, f"{st['번호']}단계 실패 → 다시 하기 ({task.step_retries}회째): "
+                                 f"{str(last.get('메모', ''))[:150]}", result=last)
                 continue
             else:
                 task.save()
@@ -204,7 +222,8 @@ class Engine:
         task.status, task.reason = status, reason
         task.save()
         guard.audit(작업ID=task.id, 단계=task.step + 1, 결과=status, 메모=reason)
-        self._emit(task, reason)
+        nxt = f" — [이어서 하기]를 누르면 {task.step + 1}단계부터" if task.step < len(task.steps) else ""
+        self._emit(task, f"⏸ 멈춤({reason}){nxt}")
         return task
 
     def _wait_limit(self, task: Task, msg: str) -> Task:
@@ -262,6 +281,7 @@ class Engine:
                 guard.audit(작업ID=task.id, 단계=st["번호"], 도구=t, 결과="차단", 차단사유=why)
                 task.status, task.reason = "막힘", why
                 st["상태"] = "막힘"
+                self._emit(task, f"⛔ {st['번호']}단계 막힘(권한): {why}")
                 return "stop"
         local = [t for t in tools if self.tools.tools[t].get("local")]
         claude = [t for t in tools if self.tools.tools[t].get("claude")]
@@ -313,6 +333,7 @@ class Engine:
             except brain_mod.Stopped:
                 st["상태"] = "대기"
                 task.status, task.reason = "중지", "전부 멈춤"
+                self._emit(task, f"⏹ {st['번호']}단계 도중 멈춤 — 다음에 이 단계부터 다시 합니다")
                 return "stop"
             except brain_mod.BrainError as e:
                 return self._fail(task, st, f"두뇌 오류: {e}", hard=("연결 재시도" in str(e)))
@@ -365,7 +386,7 @@ class Engine:
             st["상태"] = "막힘"
             task.status, task.reason = "막힘", f"{st['번호']}단계 막힘: {why}"
             usage.add("막힘")
-            self._emit(task, task.reason)
+            self._emit(task, "⛔ " + task.reason, result=task.results[-1])
             return "stop"
         return "retry"
 
@@ -395,7 +416,7 @@ class Engine:
         report = self._report(task, saved, mem.needs_summary())
         memory.daily_note(f"[{task.status}] {task.goal[:80]} (작업 {task.id}, 두뇌 {task.ai_calls}회)")
         guard.audit(작업ID=task.id, 결과=task.status, AI호출=task.ai_calls, 메모=str(report))
-        self._emit(task, f"작업 {task.status}")
+        self._emit(task, f"🏁 작업 {task.status} — 보고서: {report.name}", report=str(report))
         return task
 
     def _report(self, task: Task, saved: list[str], needs_summary: bool) -> Path:
@@ -430,7 +451,7 @@ class Engine:
         guard.audit(작업ID=task.id, 결과="거절", 차단사유=reason, AI호출=0, 메모=task.goal[:200])
         return task
 
-    def _emit(self, task: Task, msg: str) -> None:
+    def _emit(self, task: Task, msg: str, result: dict | None = None, report: str = "") -> None:
         steps = task.steps
         info = {
             "메시지": msg,
@@ -440,6 +461,8 @@ class Engine:
             "두뇌호출": task.ai_calls,
             "상태": task.status,
             "파일": [f for r in task.results for f in (r.get("결과물") or [])],
+            "결과": result_text(result) if result else "",
+            "보고서": report,
         }
         try:
             self.progress(task, info)
@@ -456,3 +479,17 @@ class Engine:
 
     def undo(self, task: Task) -> list[str]:
         return local_tools.undo_task(task)
+
+
+def result_text(res: dict | None) -> str:
+    """단계 결과를 사람이 읽을 글로 (화면 결과 칸·실행 로그용)."""
+    if not res:
+        return ""
+    parts = [f"{res.get('단계', '?')}단계 [{res.get('상태', '')}]"]
+    if res.get("메모"):
+        parts.append(f"메모: {res['메모']}")
+    if res.get("text"):
+        parts.append(str(res["text"]))
+    if res.get("결과물"):
+        parts.append("만든 파일:\n" + "\n".join(f"- {f}" for f in res["결과물"]))
+    return "\n".join(parts)

@@ -54,6 +54,7 @@ class UITest(Base):
         w.goal.setPlainText("보고서 써 줘")
         w.submit()
         self.assertTrue(wait_until(lambda: w.current is not None and w.current.status == "완료"))
+        self.assertTrue(wait_until(lambda: not w.is_running() and "실행 끝" in w.run_log.toPlainText()))
         self.assertIn("✅", w.step_list.item(0).text())
         self.assertIn("두뇌 호출", w.gauge.text())
         w.grab().save(str(self.tmp / "ui_run.png"))
@@ -80,6 +81,51 @@ class UITest(Base):
         self.assertTrue(wait_until(lambda: w.current and w.current.status in ("막힘", "완료")))
         self.assertEqual(w.current.status, "막힘")
         self.assertIn("설정 필요", w.current.reason)
+        w.close()
+
+    def test_이어서하기_로그와_두번실행_막기(self):
+        def slow(num, prompt, brain, cwd):
+            time.sleep(0.6)
+            return None
+        steps = [{"할일": "첫째 정리", "도구": ["파일쓰기"], "결과물": ["a.md"]},
+                 {"할일": "둘째 정리", "도구": ["파일쓰기"], "결과물": ["b.md"]}]
+        fb = B.FakeBrain(config.load("한도.json"), make_responder(steps, on_step=slow))
+        w = app_mod.MainWindow(Engine(brain=fb))
+        w.show()
+        w.goal.setPlainText("보고서 두 개 써 줘")
+        w.submit()
+        self.assertTrue(wait_until(lambda: w.is_running()))
+        self.assertIn("실행 중", w.run_state.text())
+        w.resume_current()  # 실행 중에 또 누름 → 두 번 돌지 않음
+        self.assertIn("이미 실행 중", w.run_log.toPlainText())
+        self.assertTrue(wait_until(lambda: w.current.status == "완료", timeout=8))
+        self.assertTrue(wait_until(lambda: not w.is_running() and "실행 끝" in w.run_log.toPlainText()))
+        log = w.run_log.toPlainText()
+        for want in ("1단계 시작: 첫째 정리", "1단계 완료", "2단계 시작: 둘째 정리", "작업 완료", "실행 끝"):
+            self.assertIn(want, log)
+        self.assertEqual(log.count("1단계 시작"), 1)
+        self.assertIn("작업 보고", w.result_view.toPlainText())  # 끝나면 보고서 자동 표시
+        w.step_list.setCurrentRow(0)
+        self.assertIn("a.md", w.result_view.toPlainText())
+        w.resume_current()
+        self.assertIn("이어서 할 단계가 없어요", w.run_log.toPlainText())
+        w.grab().save(str(self.tmp / "ui_progress.png"))
+        os.environ["CHUK_UI_PROGRESS"] = str(self.tmp / "ui_progress.png")
+        w.close()
+
+    def test_멈춘_작업_이어서_로그(self):
+        steps = [{"할일": "첫째", "도구": ["파일쓰기"], "결과물": ["a.md"]},
+                 {"할일": "둘째", "도구": ["파일쓰기"], "결과물": ["b.md"]}]
+        w, fb = self.window(steps)
+        t = w.engine.create_task("두 개 써 줘")
+        t.stop_after_step = 1
+        t.save()
+        w.start_run(t)
+        self.assertTrue(wait_until(lambda: t.status == "중지" and not w.is_running()))
+        self.assertIn("멈춤", w.run_log.toPlainText())
+        w.resume_current()
+        self.assertTrue(wait_until(lambda: "이어서 시작: 2단계부터" in w.run_log.toPlainText()))
+        self.assertTrue(wait_until(lambda: t.status == "완료"))
         w.close()
 
 

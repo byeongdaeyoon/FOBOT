@@ -8,20 +8,22 @@
 from __future__ import annotations
 
 import sys
+import time
+from datetime import datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from PySide6.QtCore import QObject, QThread, QTimer, Signal  # noqa: E402
+from PySide6.QtCore import QObject, Qt, QThread, QTimer, Signal  # noqa: E402
 from PySide6.QtGui import QFont, QKeySequence, QShortcut  # noqa: E402
 from PySide6.QtWidgets import (  # noqa: E402
     QApplication, QComboBox, QHBoxLayout, QInputDialog, QLabel, QListWidget, QListWidgetItem,
-    QMainWindow, QMessageBox, QPlainTextEdit, QPushButton, QTableWidget, QTableWidgetItem,
+    QMainWindow, QMessageBox, QPlainTextEdit, QPushButton, QSplitter, QTableWidget, QTableWidgetItem,
     QTabWidget, QTextEdit, QVBoxLayout, QWidget,
 )
 
 from chuk_agent import checkpoint, guard, nlu, paths, planner, usage  # noqa: E402
-from chuk_agent.engine import Engine  # noqa: E402
+from chuk_agent.engine import Engine, result_text  # noqa: E402
 
 STATUS_ICON = {"대기": "⬜", "진행": "▶️", "완료": "✅", "막힘": "⛔"}
 
@@ -56,11 +58,16 @@ class MainWindow(QMainWindow):
         self.progress_sig.connect(self.on_progress)
         self.current: checkpoint.Task | None = None
         self.threads: list[QThread] = []
+        self.run_thread: QThread | None = None  # engine.run 이 도는 중인지 (두 번 실행 막기)
+        self.run_started = 0.0
         self._build()
         self.refresh_all()
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.tick)
         self.timer.start(60_000)  # 1분마다 계기판·한도대기 확인
+        self.clock = QTimer(self)
+        self.clock.timeout.connect(self.update_clock)
+        self.clock.start(1000)  # 실행 중 경과 시간
 
     # ─────────────── 화면 만들기 ───────────────
     def _build(self):
@@ -118,17 +125,45 @@ class MainWindow(QMainWindow):
         self.prog_title.setFont(QFont("맑은 고딕", 11, QFont.Bold))
         v.addWidget(self.prog_title)
         self.prog_info = QLabel("")
+        self.prog_info.setWordWrap(True)
         v.addWidget(self.prog_info)
+        self.run_state = QLabel("⚪ 멈춰 있음")
+        self.run_state.setFont(QFont("맑은 고딕", 10, QFont.Bold))
+        v.addWidget(self.run_state)
+        split = QSplitter(Qt.Vertical)
         self.step_list = QListWidget()
-        v.addWidget(self.step_list, 1)
+        self.step_list.setWordWrap(True)  # 긴 할 일도 옆으로 밀리지 않고 줄바꿈
+        self.step_list.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.step_list.currentRowChanged.connect(self.show_step_result)
+        split.addWidget(self.step_list)
+        low = QSplitter(Qt.Horizontal)
+        box1 = QWidget()
+        b1v = QVBoxLayout(box1)
+        b1v.setContentsMargins(0, 0, 0, 0)
+        b1v.addWidget(QLabel("📄 단계 결과 (단계를 누르면 그 결과가 보여요)"))
+        self.result_view = QPlainTextEdit()
+        self.result_view.setReadOnly(True)
+        b1v.addWidget(self.result_view)
+        box2 = QWidget()
+        b2v = QVBoxLayout(box2)
+        b2v.setContentsMargins(0, 0, 0, 0)
+        b2v.addWidget(QLabel("🕒 실행 로그 (지금 무엇을 하는지)"))
+        self.run_log = QPlainTextEdit()
+        self.run_log.setReadOnly(True)
+        b2v.addWidget(self.run_log)
+        low.addWidget(box1)
+        low.addWidget(box2)
+        split.addWidget(low)
+        split.setSizes([260, 320])
+        v.addWidget(split, 1)
         row = QHBoxLayout()
         b1 = QPushButton("선택한 단계까지만 하고 멈춤")
         b1.clicked.connect(self.stop_after_selected)
-        b2 = QPushButton("이어서 하기")
-        b2.clicked.connect(lambda: self.current and self.start_run(self.current))
+        self.resume_btn = QPushButton("▶ 이어서 하기")
+        self.resume_btn.clicked.connect(self.resume_current)
         b3 = QPushButton("보고서 열기")
         b3.clicked.connect(self.open_report)
-        for b in (b1, b2, b3):
+        for b in (b1, self.resume_btn, b3):
             row.addWidget(b)
         v.addLayout(row)
         return w
@@ -216,22 +251,82 @@ class MainWindow(QMainWindow):
             self.say(f"상태: {task.status} {task.reason}")
         self.set_mode("🤝 대기 중")
 
+    def is_running(self) -> bool:
+        return self.run_thread is not None and self.run_thread.isRunning()
+
+    def resume_current(self):
+        """[이어서 하기]: 누르면 무슨 일이 일어나는지 반드시 로그에 남긴다."""
+        self.tabs.setCurrentIndex(1)
+        if not self.current:
+            self.log_line("이어서 할 작업이 없어요. [① 맡기기]에서 새로 맡겨 주세요.")
+            return
+        if self.is_running():
+            self.log_line(f"⚠️ 이미 실행 중입니다 ({self.current.step + 1}단계). 두 번 돌리지 않아요. 끝날 때까지 기다려 주세요.")
+            return
+        st = self.current.status
+        if st in ("완료", "부분완료"):
+            self.log_line(f"이 작업은 이미 '{st}'이라 이어서 할 단계가 없어요. [보고서 열기]로 결과를 보세요.")
+            return
+        if st == "승인대기":
+            self.log_line("아직 승인 전이에요. [③ 승인함]에서 [시작]을 눌러 주세요.")
+            return
+        self.start_run(self.current)
+
     def start_run(self, task):
         if task.status not in ("진행", "중지", "한도대기", "막힘"):
             self.say(f"실행할 수 없는 상태: {task.status}")
+            self.log_line(f"실행할 수 없는 상태: {task.status}")
             return
+        if self.is_running():
+            self.log_line("⚠️ 다른 작업이 실행 중이라 지금은 시작하지 않아요.")
+            return
+        if self.current is None or self.current.id != task.id or not self.run_log.toPlainText():
+            self.run_log.clear()
+            self.result_view.clear()
         self.current = task
         self.engine.reset_stop()
         self.set_mode("⚡ 행동 — 작업 실행 중")
         self.tabs.setCurrentIndex(1)
+        self.log_line(f"실행 요청 → {min(task.step + 1, len(task.steps))}/{len(task.steps)}단계부터 (지금 상태: {task.status})")
         self.show_task(task)
-        self.run_bg(self.engine.run, (task,), self.after_run)
+        self.run_started = time.time()
+        self.run_thread = self.run_bg(self.engine.run, (task,), self.after_run)
+        self.resume_btn.setEnabled(False)
+        self.resume_btn.setText("⏳ 실행 중…")
+        self.update_clock()
 
     def after_run(self, task):
+        self.resume_btn.setEnabled(True)
+        self.resume_btn.setText("▶ 이어서 하기")
         self.show_task(task)
         self.refresh_all()
         self.set_mode("🤝 대기 중")
+        took = time.time() - self.run_started if self.run_started else 0
+        self.run_started = 0.0
+        self.log_line(f"■ 실행 끝: [{task.status}] {task.reason}  (이번 실행 {took:.0f}초, 두뇌 호출 누적 {task.ai_calls}회)")
+        self.update_clock()
         self.say(f"작업 {task.status}: {task.goal[:60]}  {task.reason}")
+        if task.status in ("완료", "부분완료"):
+            self.open_report()
+
+    def update_clock(self):
+        if self.is_running() and self.run_started:
+            sec = int(time.time() - self.run_started)
+            step = f" · {self.current.step + 1}/{len(self.current.steps)}단계 작업 중" if self.current else ""
+            self.run_state.setText(f"🟢 실행 중 {sec // 60}:{sec % 60:02d} 경과{step} — 멈추려면 [전부 멈춤]")
+        elif self.current:
+            st = self.current.status
+            hint = {"중지": "⏸ 멈춤 — [이어서 하기]를 누르면 다음 단계부터",
+                    "막힘": "⛔ 막힘 — 설정을 고친 뒤 [이어서 하기]",
+                    "한도대기": "⏳ 한도 대기 — 시간이 되면 자동으로 이어서",
+                    "완료": "✅ 완료 — 아래에 보고서",
+                    "부분완료": "🟡 부분 완료 — 아래에 보고서"}.get(st, f"⚪ {st}")
+            self.run_state.setText(hint)
+        else:
+            self.run_state.setText("⚪ 멈춰 있음")
+
+    def log_line(self, text):
+        self.run_log.appendPlainText(f"{datetime.now():%H:%M:%S}  {text}")
 
     def run_bg(self, fn, args, done):
         th = QThread(self)
@@ -239,17 +334,26 @@ class MainWindow(QMainWindow):
         wk.moveToThread(th)
         th.started.connect(wk.run)
         wk.finished.connect(done)
-        wk.failed.connect(lambda m: (self.say(f"오류: {m}"), self.set_mode("🤝 대기 중")))
+        wk.failed.connect(lambda m: (self.say(f"오류: {m}"), self.log_line(f"❌ 오류: {m}"),
+                                     self.set_mode("🤝 대기 중"), self.resume_btn.setEnabled(True),
+                                     self.resume_btn.setText("▶ 이어서 하기")))
         wk.finished.connect(th.quit)
         wk.failed.connect(th.quit)
         th.finished.connect(lambda: self.threads.remove(th) if th in self.threads else None)
         th._worker = wk  # 참조 유지
         self.threads.append(th)
         th.start()
+        return th
 
     def on_progress(self, task, info):
         self.show_task(task, info)
         self.refresh_gauge()
+        self.log_line(info.get("메시지", ""))
+        if info.get("결과"):
+            self.result_view.setPlainText(info["결과"])
+        if info.get("보고서"):
+            self.show_report_file(Path(info["보고서"]))
+        self.update_clock()
 
     def show_task(self, task, info=None):
         info = info or {}
@@ -257,11 +361,32 @@ class MainWindow(QMainWindow):
         self.prog_info.setText(
             f"지금 {min(task.step + 1, len(task.steps))}/{len(task.steps)}단계 · 남은 {max(0, len(task.steps) - task.step)}단계 · "
             f"두뇌 호출 {task.ai_calls}회 · {info.get('메시지', task.reason)}")
+        row = self.step_list.currentRow()
+        self.step_list.blockSignals(True)
         self.step_list.clear()
         for s in task.steps:
             icon = STATUS_ICON.get(s.get("상태"), "⬜")
-            it = QListWidgetItem(f"{icon} {s['번호']}. {s['등급']} {s['할일']}  [{', '.join(s['도구'])}]  → {', '.join(s.get('결과물') or [])}")
+            outs = f"\n      → {', '.join(s.get('결과물'))}" if s.get("결과물") else ""
+            it = QListWidgetItem(f"{icon} {s['번호']}. {s['등급']} {s['할일']}\n      도구: {', '.join(s['도구'])}{outs}")
             self.step_list.addItem(it)
+        if 0 <= row < self.step_list.count():
+            self.step_list.setCurrentRow(row)
+        self.step_list.blockSignals(False)
+
+    def show_step_result(self, row):
+        t = self.current
+        if not t or not (0 <= row < len(t.steps)):
+            return
+        s = t.steps[row]
+        res = [r for r in t.results if r.get("단계") == s["번호"]]
+        head = f"{s['번호']}단계: {s['할일']}  (상태: {s.get('상태', '대기')})\n" + "─" * 30 + "\n"
+        if res:
+            body = "\n\n".join(result_text(r) for r in res)
+        elif s.get("상태") == "진행":
+            body = "지금 실행 중이에요. 끝나면 여기에 결과가 나옵니다."
+        else:
+            body = "아직 실행하지 않은 단계예요."
+        self.result_view.setPlainText(head + body)
 
     def stop_after_selected(self):
         if not self.current:
@@ -275,11 +400,21 @@ class MainWindow(QMainWindow):
         self.say(f"{row + 1}단계까지만 하고 멈춥니다.")
 
     def open_report(self):
-        if self.current:
-            reps = sorted(self.current.dir.glob("*_작업보고.md"))
-            if reps:
-                self.say(reps[-1].read_text(encoding="utf-8"))
-                self.tabs.setCurrentIndex(0)
+        if not self.current:
+            self.log_line("보고서를 볼 작업이 없어요.")
+            return
+        reps = sorted(self.current.dir.glob("*_작업보고.md"))
+        if not reps:
+            self.log_line("아직 보고서가 없어요. 작업이 끝나면 자동으로 만들어집니다.")
+            return
+        self.show_report_file(reps[-1])
+
+    def show_report_file(self, p: Path):
+        try:
+            self.result_view.setPlainText(f"📋 보고서: {p}\n\n" + p.read_text(encoding="utf-8"))
+            self.tabs.setCurrentIndex(1)
+        except OSError as e:
+            self.log_line(f"보고서 읽기 실패: {e}")
 
     # 승인함
     def waiting(self):
@@ -379,6 +514,8 @@ class MainWindow(QMainWindow):
     # 공통
     def stop_all(self):
         self.engine.stop_all()
+        if self.is_running():
+            self.log_line("⏹ [전부 멈춤] 눌림 → 지금 단계를 끊고 상태를 저장하는 중…")
         self.set_mode("⏹ 전부 멈춤 — 상태 저장됨")
         self.say("⏹ 전부 멈췄어요. 상태를 저장했습니다. [② 진행]에서 [이어서 하기]로 다시 시작할 수 있어요.")
 
@@ -436,6 +573,14 @@ class MainWindow(QMainWindow):
                 break
             if box.clickedButton() is drop:
                 self.engine.discard(t)
+        if self.current is None:  # [나중에] 를 눌러도 [② 진행]에 보이게 해 두면 [이어서 하기]로 바로 시작 가능
+            left = [t for t in checkpoint.unfinished() if t.status != "승인대기"]
+            if left:
+                self.current = left[0]
+                self.show_task(left[0])
+                self.log_line(f"끝나지 않은 작업이 있어요: [{left[0].status}] {left[0].goal[:50]} — "
+                              f"[이어서 하기]를 누르면 {left[0].step + 1}단계부터 합니다.")
+                self.update_clock()
         self.refresh_all()
 
 
