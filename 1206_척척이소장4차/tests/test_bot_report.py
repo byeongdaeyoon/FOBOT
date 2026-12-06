@@ -6,6 +6,8 @@ from __future__ import annotations
 
 import csv
 import json
+import os
+import time
 import unittest
 from datetime import datetime
 
@@ -40,6 +42,10 @@ class T_봇성적(Base):
             [now, "S 스퀴즈원본", "BTC", "숏", "-10", "SL", f"{now}:11", "2"],
         ])
         (self.botcsv / "깨진_rr.csv").write_text("", encoding="utf-8")
+        old = self.botcsv / "옛날백업_rr.csv"
+        write_rr(old, [[now, "X", "BTC", "롱", "99", "TP", f"{now}:20", "99"]])
+        t = time.time() - 30 * 86400
+        os.utime(old, (t, t))  # 7일 지난 파일은 건너뜀
         (self.botcsv / "uprich_rr_open.json").write_text(json.dumps({"pos": [["H", "DOGE", "롱", 12.5], ["H", "ADA", "숏", -7]]}), encoding="utf-8")
 
     def test_핵심3_계산과_중복제거(self):
@@ -56,6 +62,12 @@ class T_봇성적(Base):
         self.assertIn("읽기 실패: 깨진_rr.csv", r["text"])
         self.assertIn("DOGE", r["text"])
         self.assertIn("손절 폭을", r["text"])  # ③ 부적정이 1순위
+        self.assertIn(f"[읽은 폴더] {self.botcsv}", r["text"])
+        self.assertIn("rr.csv 4개", r["text"])  # 기본 1 + 업리치·통합·깨진 (옛날백업은 빠짐)
+        self.assertIn("보유 1개", r["text"])
+        self.assertIn("오래된 파일 1개 건너뜀", r["text"])
+        self.assertIn("업리치 1개", r["text"])
+        self.assertNotIn("옛날백업", r["text"])
         md = [f for f in r["files"] if f.endswith(".md")][0]
         self.assertTrue(md.startswith(str(paths.home() / "봇성적")))
         with open(md, encoding="utf-8") as fh:
@@ -63,6 +75,13 @@ class T_봇성적(Base):
         self.assertIn("K 스퀴즈손절60", text)  # 트랙별 상세에는 따로
         after = {f: f.stat().st_mtime_ns for f in self.botcsv.rglob("*") if f.is_file()}
         self.assertEqual(before, after)  # 선물봇 csv 는 읽기만
+
+    def test_rr_없으면_알림(self):
+        for f in self.botcsv.rglob("*_rr.csv"):
+            f.unlink()
+        r = bot_report.run("오늘", policy=guard.PathPolicy(), save=False)
+        self.assertIn("rr.csv 0개", r["text"])
+        self.assertIn("하나도 못 찾았어요", r["text"])
 
     def test_빠른길과_계획속_도구(self):
         eng, fb = self.engine(make_responder([]))

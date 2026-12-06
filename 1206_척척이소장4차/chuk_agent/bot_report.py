@@ -168,11 +168,24 @@ def run(period: str = "오늘", csv_dir: str | None = None, policy=None, save: b
              "1주": now - timedelta(days=7)}.get(period)
     fails, bots = [], defaultdict(list)
     real_rows, open_pos = [], []
+    cnt = {"rr": 0, "날짜별": 0, "보유": 0, "오래됨": 0}
+    by_sub = defaultdict(int)  # 하위 폴더(업리치·피보 등)별 rr.csv 수
 
     for f in sorted(folder.rglob("*")):
-        if not f.is_file() or datetime.fromtimestamp(f.stat().st_mtime) < recent:
+        if not f.is_file():
             continue
         name = f.name
+        kind = ("rr" if name.endswith("_rr.csv") else "날짜별" if name.endswith("_날짜별성과.csv")
+                else "보유" if name.endswith("_rr_open.json") else "")
+        if not kind:
+            continue
+        if datetime.fromtimestamp(f.stat().st_mtime) < recent:
+            cnt["오래됨"] += 1
+            continue
+        cnt[kind] += 1
+        if kind == "rr":
+            rel = f.parent.relative_to(folder)
+            by_sub[str(rel) if str(rel) != "." else "(csv 바로 아래)"] += 1
         try:
             if name.endswith("_rr.csv"):
                 rows = _read_csv(f)
@@ -243,7 +256,15 @@ def run(period: str = "오늘", csv_dir: str | None = None, policy=None, save: b
     best = max((r for r in track_rows if r[2]["청산"] >= 2 and r[2]["EV"] is not None),
                key=lambda r: r[2]["EV"], default=None)
     stamp = now.strftime("%H:%M")
-    L = [f"==== {paths.mmdd()}_척척이소장 봇 성적 ====  (조회 {stamp}, 기준: {period})", "",
+    old = f", 오래된 파일 {cnt['오래됨']}개 건너뜀" if cnt["오래됨"] else ""
+    src = [f"[읽은 폴더] {folder}",
+           f"  rr.csv {cnt['rr']}개 · 날짜별성과 {cnt['날짜별']}개 · 보유 {cnt['보유']}개 (최근 {RECENT_DAYS}일 안에 바뀐 파일{old})"]
+    if by_sub:
+        src.append("  폴더별 rr.csv: " + ", ".join(f"{k} {v}개" for k, v in sorted(by_sub.items())))
+    if cnt["rr"] == 0:
+        src.append("  ⚠️ rr.csv 를 하나도 못 찾았어요 — 선물봇이 켜져 있는지, 폴더가 맞는지 확인해 주세요"
+                   " (설정\\빠른명령.json 의 봇성적_csv폴더)")
+    L = [f"==== {paths.mmdd()}_척척이소장 봇 성적 ====  (조회 {stamp}, 기준: {period})", *src, "",
          "[3대 핵심 성과지표]  봇 | 청산 | EV% | RR | 승률 | 판정"]
     for bot, s, j, _, _ in summary_rows:
         L.append(f"  {bot} | {s['청산']} | {fmt(s['EV'], '%')} | {fmt(s['RR'])} | {fmt(s['승률'])}% | {j}")
