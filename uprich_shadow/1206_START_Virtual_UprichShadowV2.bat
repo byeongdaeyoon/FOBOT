@@ -1,47 +1,37 @@
 @echo off
-rem ==== 1206 UprichShadowV2 ONE-FILE START ====
-rem Put ONLY this .bat in any folder (ex: C:\Auto_...) and double click.
-rem It writes the bot .py into subfolder uprich_shadow_v2 and runs it.
-setlocal
+if not "%~1"=="__run" (
+  cmd /k ""%~f0" __run"
+  exit /b
+)
+rem ==== 1206 UprichShadowV2 ONE-FILE START (window stays open) ====
+title UprichShadowV2
 set "STEM=1206_Virtual_UprichShadowV2_SL20_BETrail_RevShadow_10x_Core3_LowAPI_DailyCSV"
-set "HERE=%~dp0"
 set "DIR=%~dp0uprich_shadow_v2"
-echo %HERE% | find /i "\Temp\" >nul && (
-  echo [ERROR] You are running this .bat from inside a ZIP or Temp folder.
-  echo Right click the ZIP - Extract All, then run the extracted .bat.
-  pause
-  exit /b 1
-)
+echo [1/5] Folder: %~dp0
+echo %~dp0 | find /i "\Temp\" >nul && echo [ERROR] Running inside ZIP/Temp. Extract the ZIP first, then run the extracted .bat. && exit /b 1
+echo [2/5] Finding Python...
 set "PY="
-for %%P in ("py -3" "python" "python3") do (
-  if not defined PY (
-    %%~P -c "import sys; sys.exit(0 if sys.version_info>=(3,7) else 1)" >nul 2>nul && set "PY=%%~P"
-  )
-)
-if not defined PY (
-  echo [ERROR] Python 3.7+ not found.
-  echo Install from https://www.python.org/downloads/ and check "Add python.exe to PATH".
-  pause
-  exit /b 1
-)
+py -3 --version >nul 2>nul && set "PY=py -3"
+if not defined PY python --version >nul 2>nul && set "PY=python"
+if not defined PY python3 --version >nul 2>nul && set "PY=python3"
+if not defined PY echo [ERROR] Python not found. Install from python.org and check "Add python.exe to PATH". && exit /b 1
+%PY% --version
+echo [3/5] Bot folder: %DIR%
 if not exist "%DIR%" mkdir "%DIR%"
-if exist "%DIR%\%STEM%.lock" (
-  echo Same bot may be running. Sending STOP and waiting 15 sec...
-  echo stop> "%DIR%\%STEM%.STOP"
-  timeout /t 15 /nobreak >nul
-  if exist "%DIR%\%STEM%.STOP" del "%DIR%\%STEM%.STOP"
-)
+if exist "%DIR%\%STEM%.lock" echo stop> "%DIR%\%STEM%.STOP"
+if exist "%DIR%\%STEM%.lock" echo Old bot running? STOP sent, waiting 15 sec... && timeout /t 15 /nobreak >nul
+if exist "%DIR%\%STEM%.STOP" del "%DIR%\%STEM%.STOP"
+echo [4/5] Writing bot .py ...
 %PY% -c "import sys;d=open(sys.argv[1],encoding='utf-8').read();m='\n#__PYCODE__\n';i=d.index(m);open(sys.argv[2],'w',encoding='utf-8').write(d[i+len(m):])" "%~f0" "%DIR%\%STEM%.py"
-if not exist "%DIR%\%STEM%.py" (
-  echo [ERROR] could not write bot file to %DIR%
-  pause
-  exit /b 1
-)
-echo Bot file: %DIR%\%STEM%.py
-echo Starting with %PY% ...
+if not exist "%DIR%\%STEM%.py" echo [ERROR] Could not write bot file. && exit /b 1
+echo [5/5] Starting bot... (if it stops, the error is shown below)
 cd /d "%DIR%"
-start "UprichShadowV2" cmd /k "chcp 65001>nul & mode con cols=110 lines=60 & set PYTHONIOENCODING=utf-8& %PY% %STEM%.py --run"
-endlocal
+chcp 65001 >nul
+mode con cols=110 lines=60
+set PYTHONIOENCODING=utf-8
+%PY% "%STEM%.py" --run
+echo.
+echo Bot ended. Error log (if any): %DIR%\csv_shadow
 exit /b 0
 #__PYCODE__
 # -*- coding: utf-8 -*-
