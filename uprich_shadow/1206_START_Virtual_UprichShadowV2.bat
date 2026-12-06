@@ -1,9 +1,33 @@
 @echo off
-chcp 65001 >nul
-cd /d %~dp0
-rem 같은 파일이 이미 켜져 있으면 STOP 파일로 끄고 15초 기다린 뒤 다시 켭니다
-if exist "1206_Virtual_UprichShadowV2_SL20_BETrail_RevShadow_10x_Core3_LowAPI_DailyCSV.lock" (
-  echo stop> "1206_Virtual_UprichShadowV2_SL20_BETrail_RevShadow_10x_Core3_LowAPI_DailyCSV.STOP"
-  timeout /t 15 >nul
+rem 1206 UprichShadowV2 START - double click. Works in any folder (C:\Auto_...).
+setlocal
+cd /d "%~dp0"
+set "STEM=1206_Virtual_UprichShadowV2_SL20_BETrail_RevShadow_10x_Core3_LowAPI_DailyCSV"
+if not exist "%STEM%.py" (
+  echo [ERROR] %STEM%.py is not in this folder:
+  echo         %CD%
+  echo Put the .py file and this .bat in the same folder.
+  pause
+  exit /b 1
 )
-start "1206_Virtual_UprichShadowV2_SL20_BETrail_RevShadow_10x_Core3_LowAPI_DailyCSV" cmd /k "mode con cols=110 lines=60 & python 1206_Virtual_UprichShadowV2_SL20_BETrail_RevShadow_10x_Core3_LowAPI_DailyCSV.py --run"
+set "PY="
+for %%P in ("py -3" "python" "python3") do (
+  if not defined PY (
+    %%~P -c "import sys; sys.exit(0 if sys.version_info>=(3,7) else 1)" >nul 2>nul && set "PY=%%~P"
+  )
+)
+if not defined PY (
+  echo [ERROR] Python 3.7+ not found.
+  echo Install from https://www.python.org/downloads/ and check "Add python.exe to PATH".
+  pause
+  exit /b 1
+)
+if exist "%STEM%.lock" (
+  echo Same bot may be running. Sending STOP and waiting 15 sec...
+  echo stop> "%STEM%.STOP"
+  timeout /t 15 /nobreak >nul
+  if exist "%STEM%.STOP" del "%STEM%.STOP"
+)
+echo Starting %STEM%.py with %PY% ...
+start "UprichShadowV2" cmd /k "chcp 65001>nul & mode con cols=110 lines=60 & set PYTHONIOENCODING=utf-8& %PY% %STEM%.py --run"
+endlocal

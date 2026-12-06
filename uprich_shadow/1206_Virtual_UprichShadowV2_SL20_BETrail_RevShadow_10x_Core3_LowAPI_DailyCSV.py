@@ -986,23 +986,25 @@ def data_loop():
         if os.path.exists(STOP_FILE):
             S.run = False
             break
-        if now - t_mark >= MARK_SEC:
-            t_mark = now
-            if upd_marks():
-                update_positions()
-        if now - t_tick >= TICKER_SEC:
-            t_tick = now
-            upd_ticker()
-        if now - t_btc >= BTC_SEC:
-            t_btc = now
-            upd_btc()
-        if now - S.last_scan >= SCAN_SEC and S.tick and S.marks:
-            try:
+        try:
+            if now - t_mark >= MARK_SEC:
+                t_mark = now
+                if upd_marks():
+                    update_positions()
+            if now - t_tick >= TICKER_SEC:
+                t_tick = now
+                upd_ticker()
+            if now - t_btc >= BTC_SEC:
+                t_btc = now
+                upd_btc()
+            if now - S.last_scan >= SCAN_SEC and S.tick and S.marks:
                 scan()
-            except Exception as e:
-                S.last_err = 'scan ' + str(e)[:30]
-        if now - S.last_daily >= DAILY_SEC:
-            write_daily()
+            if now - S.last_daily >= DAILY_SEC:
+                write_daily()
+        except Exception as e:          # 한 번 오류로 데이터 스레드가 멈추지 않게
+            S.err += 1
+            S.last_err = str(e)[:40]
+            log_error('data_loop')
         try:
             with open(LOCK_FILE, 'w') as f:
                 f.write(str(now))
@@ -1011,7 +1013,21 @@ def data_loop():
         time.sleep(1)
 
 
+ERR_LOG = os.path.join(CSV_DIR, TAG + '_error.log')
+
+
+def log_error(where):
+    import traceback
+    try:
+        os.makedirs(CSV_DIR, exist_ok=True)
+        with open(ERR_LOG, 'a', encoding='utf-8') as f:
+            f.write('[%s] %s\n%s\n' % (now_kst().strftime('%Y-%m-%d %H:%M:%S'), where, traceback.format_exc()))
+    except Exception:
+        pass
+
+
 def main():
+    os.chdir(BASE_DIR)                  # 어느 폴더에서 실행해도 이 파일 폴더 기준으로 저장
     if os.path.exists(LOCK_FILE):
         try:
             if time.time() - float(open(LOCK_FILE).read() or 0) < 30:
@@ -1043,4 +1059,13 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    if sys.version_info < (3, 7):
+        print('파이썬 3.7 이상이 필요합니다. 지금 버전: %s' % sys.version.split()[0])
+        sys.exit(1)
+    try:
+        main()
+    except Exception:
+        log_error('main')
+        import traceback
+        traceback.print_exc()
+        print('\n오류가 났습니다. 기록: ' + ERR_LOG)
