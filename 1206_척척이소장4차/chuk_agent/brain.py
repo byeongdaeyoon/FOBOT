@@ -28,7 +28,9 @@ SYSTEM_RULES = """[척척이소장 규칙 — 반드시 지킨다]
 4. 비밀번호·API 키·계좌번호를 묻거나 파일에 쓰지 않는다.
 5. 모르면 추측하지 말고 상태를 "막힘"으로 하고 필요한 것을 적는다. 거짓으로 완료라고 하지 않는다.
 6. CLAUDE.md 안 `[폐기]` 줄은 따르지 않는다.
-7. 쉬운 한국어로 쓰고 파일 이름 앞에 MMDD 날짜를 붙인다."""
+7. 쉬운 한국어로 쓰고 파일 이름 앞에 MMDD 날짜를 붙인다.
+8. 선물봇 csv 폴더(예: C:\\Auto_선물봇진화\\csv) 같은 읽기 허용 폴더는 읽기만 한다. 그 안 파일을 고치거나 새로 만들지 않는다.
+   계산에 필요하면 읽어서 결과만 프로젝트 폴더에 쓴다. 파이썬으로 읽을 때도 경로는 그대로 두고 읽기 모드("r")로만 연다."""
 
 DENY_TOOLS = [
     "Bash(rm:*)", "Bash(del:*)", "Bash(rmdir:*)", "Bash(rd:*)", "Bash(format:*)",
@@ -96,6 +98,18 @@ class ClaudeCLIBrain:
         self.sleep = sleep
         self.hook = Path(__file__).with_name("hook_guard.py")
 
+    @staticmethod
+    def extra_dirs(cwd: Path) -> list[str]:
+        try:
+            pol = guard.PathPolicy()
+        except Exception:  # 설정을 못 읽으면 넓히지 않는다 (fail closed)
+            return []
+        out = []
+        for root in pol.read_roots:
+            if os.path.isdir(root) and not guard._within(guard._norm(cwd), root) and root not in out:
+                out.append(root)
+        return out
+
     # ── 1회 호출 ──
     def call(self, prompt: str, cwd: Path, allowed_tools: list[str], session_id: str | None = None,
              max_turns: int | None = None, env_extra: dict | None = None) -> dict:
@@ -115,6 +129,10 @@ class ClaudeCLIBrain:
                "--append-system-prompt-file", str(rules_file),
                "--settings", str(settings_file),
                "--disallowedTools", ",".join(DENY_TOOLS)]
+        # 허용 폴더(권한.json 읽기·쓰기)를 Claude Code 에도 알려 준다. 안 알려 주면 프로젝트 폴더 밖
+        # (예: C:\\Auto_선물봇진화\\csv) 는 Claude Code 가 스스로 막는다. 실제 읽기·쓰기 검사는 여전히 훅이 한다.
+        for d in self.extra_dirs(cwd):
+            cmd += ["--add-dir", d]
         if allowed_tools:
             cmd += ["--allowedTools", ",".join(allowed_tools)]
         if max_turns and self.limits.get("max_turns_옵션_사용", True):

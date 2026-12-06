@@ -76,6 +76,24 @@ class T_봇성적(Base):
         after = {f: f.stat().st_mtime_ns for f in self.botcsv.rglob("*") if f.is_file()}
         self.assertEqual(before, after)  # 선물봇 csv 는 읽기만
 
+    def test_기간_나누기와_날짜_모양(self):
+        old = "2025-01-02 10:00"
+        write_rr(self.botcsv / "피보_rr.csv", [
+            [datetime.now().strftime("%m-%d %H:%M"), "A", "BTC", "롱", "10", "TP", "e1", "12"],   # 오늘 (연도 없음)
+            [str(int(time.time())), "A", "ETH", "롱", "-5", "SL", "e2", "1"],                       # 오늘 (유닉스 시각)
+            [old, "A", "SOL", "롱", "30", "TP", "e3", "40"],                                        # 오래됨
+            ["20:56:50", "A", "XRP", "숏", "7", "TP", "e4", "9"],                                   # 날짜 모름
+        ])
+        today = bot_report.run("오늘", policy=guard.PathPolicy(), save=False)
+        week = bot_report.run("1주", policy=guard.PathPolicy(), save=False)
+        allp = bot_report.run("전체", policy=guard.PathPolicy(), save=False)
+        self.assertEqual(today["bots"]["피보"]["청산"], 2)
+        self.assertEqual(week["bots"]["피보"]["청산"], 2)
+        self.assertEqual(allp["bots"]["피보"]["청산"], 4)  # 전체는 날짜 상관없이 다
+        self.assertIn("날짜를 못 읽어 '오늘'에서 뺀 거래: 피보 1건", today["text"])
+        self.assertIn("20:56:50", today["text"])  # 못 읽은 값 예시를 보여 줌
+        self.assertNotIn("날짜를 못 읽어", allp["text"])
+
     def test_rr_없으면_알림(self):
         for f in self.botcsv.rglob("*_rr.csv"):
             f.unlink()

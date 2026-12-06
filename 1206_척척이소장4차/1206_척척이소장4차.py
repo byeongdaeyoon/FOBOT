@@ -28,6 +28,19 @@ from chuk_agent.engine import Engine, result_text  # noqa: E402
 STATUS_ICON = {"대기": "⬜", "진행": "▶️", "완료": "✅", "막힘": "⛔"}
 
 
+def short(text: str, n: int = 120) -> str:
+    text = " ".join(str(text or "").split())
+    return text if len(text) <= n else text[:n] + "… (전체는 아래 결과 칸)"
+
+
+def wrap_label(text: str = "") -> QLabel:
+    """긴 글이 창 가로 폭을 늘리지 않게 줄바꿈하는 글자칸."""
+    lb = QLabel(text)
+    lb.setWordWrap(True)
+    lb.setMinimumWidth(10)
+    return lb
+
+
 class Worker(QObject):
     """엔진 일을 화면이 멈추지 않게 따로 돌린다."""
     progress = Signal(object, dict)
@@ -51,6 +64,7 @@ class MainWindow(QMainWindow):
     def __init__(self, engine: Engine | None = None):
         super().__init__()
         self.setWindowTitle(f"{paths.mmdd()} 척척이소장 4차 — 목적만 말하면 스스로 끝내는 비서")
+        self.setMinimumSize(640, 480)  # 긴 글이 있어도 창을 이만큼까지 줄일 수 있음
         self.resize(1100, 760)
         self.engine = engine or Engine(progress=lambda t, i: self.progress_sig.emit(t, i))
         if engine is not None:
@@ -75,6 +89,7 @@ class MainWindow(QMainWindow):
         v = QVBoxLayout(root)
         top = QHBoxLayout()
         self.gauge = QLabel()
+        self.gauge.setWordWrap(True)
         self.gauge.setFont(QFont("맑은 고딕", 10))
         self.mode = QLabel("🤝 대기 중")
         self.mode.setFont(QFont("맑은 고딕", 10, QFont.Bold))
@@ -98,7 +113,7 @@ class MainWindow(QMainWindow):
     def _tab_ask(self):
         w = QWidget()
         v = QVBoxLayout(w)
-        v.addWidget(QLabel("목적만 말해 주세요. 예) \"다음 주 당구 레슨 쇼츠 홍보 준비해 줘\" · \"봇 성적 알려 줘\""))
+        v.addWidget(wrap_label("목적만 말해 주세요. 예) \"다음 주 당구 레슨 쇼츠 홍보 준비해 줘\" · \"봇 성적 알려 줘\""))
         row = QHBoxLayout()
         row.addWidget(QLabel("프로젝트:"))
         self.project = QComboBox()
@@ -121,13 +136,13 @@ class MainWindow(QMainWindow):
     def _tab_progress(self):
         w = QWidget()
         v = QVBoxLayout(w)
-        self.prog_title = QLabel("진행 중인 작업 없음")
+        self.prog_title = wrap_label("진행 중인 작업 없음")
         self.prog_title.setFont(QFont("맑은 고딕", 11, QFont.Bold))
         v.addWidget(self.prog_title)
         self.prog_info = QLabel("")
         self.prog_info.setWordWrap(True)
         v.addWidget(self.prog_info)
-        self.run_state = QLabel("⚪ 멈춰 있음")
+        self.run_state = wrap_label("⚪ 멈춰 있음")
         self.run_state.setFont(QFont("맑은 고딕", 10, QFont.Bold))
         v.addWidget(self.run_state)
         split = QSplitter(Qt.Vertical)
@@ -171,7 +186,7 @@ class MainWindow(QMainWindow):
     def _tab_approve(self):
         w = QWidget()
         v = QVBoxLayout(w)
-        v.addWidget(QLabel("💡 사람 확인이 필요한 작업입니다. 무엇을·어디에·되돌릴 수 있는지 읽고 누르세요."))
+        v.addWidget(wrap_label("💡 사람 확인이 필요한 작업입니다. 무엇을·어디에·되돌릴 수 있는지 읽고 누르세요."))
         self.approve_list = QListWidget()
         self.approve_list.currentRowChanged.connect(self.show_preview)
         v.addWidget(self.approve_list, 1)
@@ -308,6 +323,15 @@ class MainWindow(QMainWindow):
         self.say(f"작업 {task.status}: {task.goal[:60]}  {task.reason}")
         if task.status in ("완료", "부분완료"):
             self.open_report()
+        else:
+            self.show_reason(task)
+
+    def show_reason(self, task):
+        """막힘·중지 이유 전체를 결과 칸에 줄바꿈해서 보여 준다 (위 한 줄에는 줄여서)."""
+        if task.status in ("막힘", "중지", "한도대기") and task.reason:
+            icon = {"막힘": "⛔", "중지": "⏸", "한도대기": "⏳"}[task.status]
+            self.result_view.setPlainText(f"{icon} {task.status} 이유\n" + "─" * 30 + "\n"
+                                          + task.reason.replace(", ", ",\n").replace(". ", ".\n"))
 
     def update_clock(self):
         if self.is_running() and self.run_started:
@@ -360,7 +384,7 @@ class MainWindow(QMainWindow):
         self.prog_title.setText(f"[{task.status}] {task.plan.get('목표') or task.goal}")
         self.prog_info.setText(
             f"지금 {min(task.step + 1, len(task.steps))}/{len(task.steps)}단계 · 남은 {max(0, len(task.steps) - task.step)}단계 · "
-            f"두뇌 호출 {task.ai_calls}회 · {info.get('메시지', task.reason)}")
+            f"두뇌 호출 {task.ai_calls}회 · {short(info.get('메시지', task.reason))}")
         row = self.step_list.currentRow()
         self.step_list.blockSignals(True)
         self.step_list.clear()
@@ -372,6 +396,8 @@ class MainWindow(QMainWindow):
         if 0 <= row < self.step_list.count():
             self.step_list.setCurrentRow(row)
         self.step_list.blockSignals(False)
+        if self.current is task:
+            self.update_clock()
 
     def show_step_result(self, row):
         t = self.current
@@ -578,6 +604,7 @@ class MainWindow(QMainWindow):
             if left:
                 self.current = left[0]
                 self.show_task(left[0])
+                self.show_reason(left[0])
                 self.log_line(f"끝나지 않은 작업이 있어요: [{left[0].status}] {left[0].goal[:50]} — "
                               f"[이어서 하기]를 누르면 {left[0].step + 1}단계부터 합니다.")
                 self.update_clock()

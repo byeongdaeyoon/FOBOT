@@ -128,6 +128,27 @@ class UITest(Base):
         self.assertTrue(wait_until(lambda: t.status == "완료"))
         w.close()
 
+    def test_긴_글이어도_창을_좁힐_수_있음(self):
+        steps = [{"할일": "아주 긴 할 일 " * 40, "도구": ["파일쓰기"], "결과물": ["a.md"]}]
+        w, fb = self.window(steps)
+        t = w.engine.create_task("긴 목표 " * 60)
+        t.status, t.reason = "막힘", "아주 긴 막힘 이유, " * 80
+        w.current = t
+        w.show_task(t, {"메시지": t.reason})
+        w.show_reason(t)
+        APP.processEvents()
+        self.assertLessEqual(w.minimumSizeHint().width(), 800)
+        w.resize(700, 600)
+        APP.processEvents()
+        self.assertLessEqual(w.width(), 800)
+        self.assertIn("막힘 이유", w.result_view.toPlainText())
+        self.assertLessEqual(len(w.prog_info.text()), 260)
+        w.tabs.setCurrentIndex(1)
+        APP.processEvents()
+        w.grab().save(str(self.tmp / "ui_narrow.png"))
+        os.environ["CHUK_UI_NARROW"] = str(self.tmp / "ui_narrow.png")
+        w.close()
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

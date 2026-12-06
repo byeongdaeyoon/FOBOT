@@ -57,18 +57,38 @@ def _num(v) -> float | None:
 
 
 def _date(v) -> datetime | None:
+    """청산 시각 글 → 날짜. 여러 모양을 받는다 (못 읽으면 None → 기간 계산에서 따로 셈)."""
     s = str(v or "").strip()
-    y = datetime.now().year
-    for fmt, txt in (("%Y-%m-%d %H:%M:%S", s[:19]), ("%Y-%m-%d %H:%M", s[:16]), ("%Y/%m/%d %H:%M:%S", s[:19]),
-                     ("%Y-%m-%dT%H:%M:%S", s[:19]), ("%Y-%m-%d", s[:10]),
-                     ("%Y-%m-%d %H:%M", f"{y}-{s[:11]}"), ("%Y/%m/%d %H:%M", f"{y}/{s[:11]}")):
+    if not s:
+        return None
+    if re.fullmatch(r"\d{10}(\.\d+)?|\d{13}", s):  # 유닉스 시각 (초·밀리초)
         try:
-            return datetime.strptime(txt, fmt)
+            ts = float(s) / (1000 if len(s) == 13 else 1)
+            return datetime.fromtimestamp(ts)
+        except (OverflowError, OSError, ValueError):
+            return None
+    y = datetime.now().year
+    t = re.sub(r"[./]", "-", s.replace("T", " "))  # 2026.12.06 · 2026/12/06 · ISO → 2026-12-06
+    t = re.sub(r"(\d)(오전|오후|AM|PM|am|pm)", r"\1 \2", t)
+    m = re.match(r"(\d{4})-(\d{1,2})-(\d{1,2})", t)
+    if m:
+        return datetime(int(m.group(1)), int(m.group(2)), int(m.group(3)))
+    m = re.match(r"(\d{1,2})-(\d{1,2})(\s|$)", t)  # 12-06 20:56 (연도 없음)
+    if m:
+        try:
+            d = datetime(y, int(m.group(1)), int(m.group(2)))
+            return d if d <= datetime.now() + timedelta(days=1) else datetime(y - 1, d.month, d.day)
         except ValueError:
-            continue
+            return None
+    m = re.match(r"(\d{4})(\d{2})(\d{2})", t)  # 20261206
+    if m:
+        try:
+            return datetime(int(m.group(1)), int(m.group(2)), int(m.group(3)))
+        except ValueError:
+            return None
     if re.fullmatch(r"\d{4}", s):  # MMDD
         try:
-            return datetime.strptime(f"{datetime.now().year}{s}", "%Y%m%d")
+            return datetime.strptime(f"{y}{s}", "%Y%m%d")
         except ValueError:
             return None
     return None
@@ -164,11 +184,13 @@ def run(period: str = "오늘", csv_dir: str | None = None, policy=None, save: b
 
     now = datetime.now()
     recent = now - timedelta(days=RECENT_DAYS)
-    since = {"오늘": now.replace(hour=0, minute=0, second=0, microsecond=0),
-             "1주": now - timedelta(days=7)}.get(period)
+    today0 = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    since = {"오늘": today0, "1주": today0 - timedelta(days=6)}.get(period)  # 1주 = 오늘 포함 7일
     fails, bots = [], defaultdict(list)
     real_rows, open_pos = [], []
     cnt = {"rr": 0, "날짜별": 0, "보유": 0, "오래됨": 0}
+    nodate = defaultdict(int)   # 봇별: 날짜를 못 읽어 기간(오늘·1주)에서 뺀 거래 수
+    nodate_ex = {}              # 봇별: 못 읽은 열 이름·값 예시 (고치기용)
     by_sub = defaultdict(int)  # 하위 폴더(업리치·피보 등)별 rr.csv 수
 
     for f in sorted(folder.rglob("*")):
@@ -199,7 +221,12 @@ def run(period: str = "오늘", csv_dir: str | None = None, policy=None, save: b
                     if roi is None:
                         continue
                     d = _date(r.get(c["date"])) if c["date"] else None
-                    if since and d and d < since:
+                    if since and d is None:  # 날짜를 모르면 오늘·1주에 넣지 않는다 (전체와 똑같아지는 것 방지)
+                        nodate[bot] += 1
+                        nodate_ex.setdefault(bot, f"열 '{c['date']}' 값 '{r.get(c['date'], '')}'" if c["date"]
+                                             else f"청산시각 열 없음 (열: {', '.join(h[:12])})")
+                        continue
+                    if since and d < since:
                         continue
                     bots[bot].append({
                         "roi": roi,
@@ -261,6 +288,9 @@ def run(period: str = "오늘", csv_dir: str | None = None, policy=None, save: b
            f"  rr.csv {cnt['rr']}개 · 날짜별성과 {cnt['날짜별']}개 · 보유 {cnt['보유']}개 (최근 {RECENT_DAYS}일 안에 바뀐 파일{old})"]
     if by_sub:
         src.append("  폴더별 rr.csv: " + ", ".join(f"{k} {v}개" for k, v in sorted(by_sub.items())))
+    if nodate:
+        src.append(f"  ⚠️ 날짜를 못 읽어 '{period}'에서 뺀 거래: "
+                   + ", ".join(f"{b} {n}건 ({nodate_ex.get(b, '')})" for b, n in sorted(nodate.items())))
     if cnt["rr"] == 0:
         src.append("  ⚠️ rr.csv 를 하나도 못 찾았어요 — 선물봇이 켜져 있는지, 폴더가 맞는지 확인해 주세요"
                    " (설정\\빠른명령.json 의 봇성적_csv폴더)")

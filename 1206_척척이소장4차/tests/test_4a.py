@@ -463,5 +463,16 @@ class T30_하루한도(Base):
         self.assertEqual(len(fb.calls), 0)
 
 
+class T_두뇌폴더(Base):
+    def test_읽기허용_폴더를_add_dir로(self):
+        from chuk_agent import brain as BR
+        proj = paths.home() / "프로젝트" / "기본"
+        proj.mkdir(parents=True, exist_ok=True)
+        dirs = BR.ClaudeCLIBrain.extra_dirs(proj)
+        self.assertIn(guard._norm(self.botcsv), dirs)          # 선물봇 csv 폴더는 넘김
+        self.assertNotIn(guard._norm(paths.home()), dirs)      # 이미 안에 있는 폴더는 안 넘김
+        self.assertFalse(any(guard._within(guard._norm(self.outside), d) for d in dirs))  # 허용 밖은 안 넘김
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
