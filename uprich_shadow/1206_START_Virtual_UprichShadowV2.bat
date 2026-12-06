@@ -1,8 +1,8 @@
 @echo off
-if not "%~1"=="__run" (
-  cmd /k ""%~f0" __run"
-  exit /b
-)
+if "%~1"=="__run" goto main
+cmd /k call "%~f0" __run
+exit /b
+:main
 rem ==== 1206 UprichShadowV2 ONE-FILE START (window stays open) ====
 title UprichShadowV2
 set "STEM=1206_Virtual_UprichShadowV2_SL20_BETrail_RevShadow_10x_Core3_LowAPI_DailyCSV"
