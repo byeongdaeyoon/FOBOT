@@ -3,35 +3,40 @@ if "%~1"=="__run" goto main
 cmd /k call "%~f0" __run
 exit /b
 :main
-rem ==== 1206 UprichShadowV2 ONE-FILE START (window stays open) ====
 title UprichShadowV2
 set "STEM=1206_Virtual_UprichShadowV2_SL20_BETrail_RevShadow_10x_Core3_LowAPI_DailyCSV"
 set "DIR=%~dp0uprich_shadow_v2"
+set "LOG=%~dp0START_log.txt"
+> "%LOG%" echo START %date% %time%
+>>"%LOG%" echo [1/5] folder %~dp0
 echo [1/5] Folder: %~dp0
-echo %~dp0 | find /i "\Temp\" >nul && echo [ERROR] Running inside ZIP/Temp. Extract the ZIP first, then run the extracted .bat. && exit /b 1
+echo %~dp0 | find /i "\Temp\" >nul && echo [ERROR] Running inside ZIP/Temp. Extract the ZIP first. && >>"%LOG%" echo ERROR temp && exit /b 1
 echo [2/5] Finding Python...
 set "PY="
 py -3 --version >nul 2>nul && set "PY=py -3"
 if not defined PY python --version >nul 2>nul && set "PY=python"
 if not defined PY python3 --version >nul 2>nul && set "PY=python3"
-if not defined PY echo [ERROR] Python not found. Install from python.org and check "Add python.exe to PATH". && exit /b 1
+>>"%LOG%" echo [2/5] python=%PY%
+if not defined PY echo [ERROR] Python not found. Install from python.org and check "Add python.exe to PATH". && >>"%LOG%" echo ERROR no python && exit /b 1
 %PY% --version
+%PY% --version >>"%LOG%" 2>&1
 echo [3/5] Bot folder: %DIR%
 if not exist "%DIR%" mkdir "%DIR%"
 if exist "%DIR%\%STEM%.lock" echo stop> "%DIR%\%STEM%.STOP"
 if exist "%DIR%\%STEM%.lock" echo Old bot running? STOP sent, waiting 15 sec... && timeout /t 15 /nobreak >nul
 if exist "%DIR%\%STEM%.STOP" del "%DIR%\%STEM%.STOP"
+>>"%LOG%" echo [3/5] dir ok
 echo [4/5] Writing bot .py ...
-%PY% -c "import sys;d=open(sys.argv[1],encoding='utf-8').read();m='\n#__PYCODE__\n';i=d.index(m);open(sys.argv[2],'w',encoding='utf-8').write(d[i+len(m):])" "%~f0" "%DIR%\%STEM%.py"
-if not exist "%DIR%\%STEM%.py" echo [ERROR] Could not write bot file. && exit /b 1
-echo [5/5] Starting bot... (if it stops, the error is shown below)
+%PY% -c "import sys;d=open(sys.argv[1],encoding='utf-8').read();m='\n#__PYCODE__\n';i=d.index(m);open(sys.argv[2],'w',encoding='utf-8').write(d[i+len(m):])" "%~f0" "%DIR%\%STEM%.py" 2>>"%LOG%"
+if not exist "%DIR%\%STEM%.py" echo [ERROR] Could not write bot file. && >>"%LOG%" echo ERROR write py && exit /b 1
+>>"%LOG%" echo [4/5] py written
+echo [5/5] Starting bot...
+>>"%LOG%" echo [5/5] bot start
 cd /d "%DIR%"
-chcp 65001 >nul
-mode con cols=110 lines=60
-set PYTHONIOENCODING=utf-8
-%PY% "%STEM%.py" --run
+%PY% "%STEM%.py" --run 2>>"%LOG%"
+>>"%LOG%" echo bot ended code=%errorlevel%
 echo.
-echo Bot ended. Error log (if any): %DIR%\csv_shadow
+echo Bot ended. See START_log.txt
 exit /b 0
 #__PYCODE__
 # -*- coding: utf-8 -*-
