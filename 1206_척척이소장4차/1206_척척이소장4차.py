@@ -217,7 +217,7 @@ class MainWindow(QMainWindow):
         self.set_mode("🤝 대기 중")
 
     def start_run(self, task):
-        if task.status not in ("진행", "중지", "한도대기"):
+        if task.status not in ("진행", "중지", "한도대기", "막힘"):
             self.say(f"실행할 수 없는 상태: {task.status}")
             return
         self.current = task

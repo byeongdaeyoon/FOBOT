@@ -49,7 +49,7 @@ class UITest(Base):
         w, fb = self.window([{"할일": "보고서", "도구": ["파일쓰기"], "결과물": ["a.md"]}])
         w.goal.setPlainText("봇 성적 알려 줘")
         w.submit()
-        self.assertIn("설정 필요", w.answer.toPlainText())
+        self.assertIn("봇 성적", w.answer.toPlainText())
         self.assertEqual(len(fb.calls), 0)
         w.goal.setPlainText("보고서 써 줘")
         w.submit()

@@ -69,7 +69,8 @@ class Engine:
                     "irreversible": self.tools.irreversible(tool),
                     "text": f"'{tool}'을(를) 실행할까요? ({self.tools.tools[tool].get('설명', '')})"}
         fn = local_tools.REGISTRY[self.tools.tools[tool]["local"]]
-        res = fn(None, {"도구": tool}, self.paths)
+        period = "전체" if "전체" in original else ("1주" if ("1주" in original or "일주" in original or "이번 주" in original) else "오늘")
+        res = fn(None, {"도구": tool, "기간": period}, self.paths)
         usage.add("빠른길")
         guard.audit(도구=tool, 등급=grade, 승인자="병대님" if grade == "💡" else "", AI호출=0,
                     결과="완료" if res["ok"] else "실패", 메모=res["text"][:200])
@@ -153,7 +154,10 @@ class Engine:
     def run(self, task: Task) -> Task:
         if task.status == "승인대기":
             raise PermissionError("승인 전에는 실행할 수 없습니다 ([시작] 필요)")
-        if task.status in ("중지", "한도대기"):
+        if task.status in ("중지", "한도대기", "막힘"):  # 막힘은 설정을 고친 뒤 막힌 단계부터 다시
+            if task.status == "막힘" and task.step < len(task.steps):
+                task.steps[task.step]["상태"] = "대기"
+                task.step_retries = 0
             task.status, task.reason, task.wait_until = "진행", "", None
         if task.status != "진행":
             return task

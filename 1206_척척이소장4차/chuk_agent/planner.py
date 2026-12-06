@@ -24,7 +24,7 @@ PLAN_PROMPT = """너는 척척이소장의 계획 담당이다. 아래 목적을
 {tools}
 
 척척이소장 전용 도구(파일내용·기억검색·오늘할일·봇성적·쇼츠앱·파일이동·선물봇켜기·선물봇끄기·팀장배정)는 한 단계에 하나만 쓰고 "인자"를 채운다:
-파일내용 {{"경로": "..."}}, 기억검색 {{"검색어": "..."}}, 파일이동 {{"원래": "...", "새": "..."}}, 팀장배정 {{"지시서": "..."}}.
+파일내용 {{"경로": "..."}}, 기억검색 {{"검색어": "..."}}, 봇성적 {{"기간": "오늘|1주|전체"}}, 파일이동 {{"원래": "...", "새": "..."}}, 팀장배정 {{"지시서": "..."}}.
 결과물 파일 이름은 프로젝트 폴더 기준 상대 경로로 쓴다.
 답은 아래 JSON 하나만 쓴다:
 ```json
@@ -35,9 +35,10 @@ PLAN_PROMPT = """너는 척척이소장의 계획 담당이다. 아래 목적을
 
 
 def tools_for_prompt(policy: guard.ToolPolicy) -> str:
+    from .local_tools import available
     rows = []
     for name, t in policy.tools.items():
-        if t.get("등급") in ("⚡", "💡"):
+        if t.get("등급") in ("⚡", "💡") and available(name, policy.tools):
             rows.append(f"- {name} ({t['등급']}): {t.get('설명', '')}")
     return "\n".join(rows)
 

@@ -73,9 +73,24 @@ def todo(task, args: dict, policy: guard.PathPolicy) -> dict:
     return _res(True, f"오늘 할 일 {len(items)}개\n{text}")
 
 
+def bot_report(task, args: dict, policy) -> dict:
+    from . import bot_report as br
+    return br.run(period=args.get("기간") or "오늘", policy=policy)
+
+
+def available(tool: str, tools: dict) -> bool:
+    """설정이 비어 있어 쓸 수 없는 실행 도구는 계획에 내놓지 않는다."""
+    t = tools.get(tool, {})
+    if t.get("local") != "run_command" or tool == "봇성적":
+        return True
+    return bool(config.load("빠른명령.json").get(tool, {}).get("명령"))
+
+
 def run_command(task, args: dict, policy) -> dict:
     tool = args.get("도구") or ""
     cmd = config.load("빠른명령.json").get(tool, {}).get("명령", "")
+    if not cmd and tool == "봇성적":  # 따로 연결한 프로그램이 없으면 내장 계산
+        return bot_report(task, args, policy)
     if not cmd:
         return _res(False, f"설정 필요: 빠른명령.json 의 '{tool}' 명령 경로")
     parts = shlex.split(cmd, posix=(os.name != "nt"))
@@ -170,6 +185,7 @@ REGISTRY = {
     "memory_search": memory_search,
     "todo": todo,
     "run_command": run_command,
+    "bot_report": bot_report,
     "move_file": move_file,
     "assign": assign,
 }

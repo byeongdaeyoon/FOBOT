@@ -78,6 +78,9 @@ class Base(unittest.TestCase):
         perms["차단"] = [str(self.windows), "{BASE}\\척척이소장\\설정"]
         (paths.settings_dir() / "권한.json").write_text(json.dumps(perms, ensure_ascii=False), encoding="utf-8")
         config.ensure_defaults()
+        fast = config.load("빠른명령.json")
+        fast["봇성적_csv폴더"] = {"명령": str(self.botcsv)}
+        (paths.settings_dir() / "빠른명령.json").write_text(json.dumps(fast, ensure_ascii=False), encoding="utf-8")
         self.limits = config.load("한도.json")
 
     def tearDown(self):
@@ -197,7 +200,7 @@ class T05_빠른길(Base):
         eng, fb = self.engine(make_responder([]))
         r = eng.submit("봇 성적 알려 줘")
         self.assertEqual(r["kind"], "fast")
-        self.assertIn("설정 필요", r["text"])  # 경로 없으면 추측하지 않고 멈춤
+        self.assertIn("봇 성적", r["text"])  # 내장 봇 성적 계산 (AI 0회)
         self.assertEqual(len(fb.calls), 0)
         self.assertEqual(nlu.route("봇 성적 보고 안 좋으면 손절 개선안 PPT로 만들어 둬")[0], "goal")
         self.assertEqual(eng.submit("선물봇 켜 줘")["kind"], "confirm")  # 💡 는 확인 먼저
