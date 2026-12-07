@@ -31,86 +31,113 @@ BTC_SEC = 300
 DAILY_SEC = 600
 WEIGHT_SOFT = 900             # 1분 가중치 900↑ 이면 스캔 쉼 (한도 2400)
 
-# ═════════ 전략 B: 펌프 숏 개선 (손익비 올리기) ═════════
+# ═════════ 전략 B: 펌프 클라이맥스 (숏 또는 반대 롱) ═════════
 TAG = '1207_PumpShortRR_B'
-BOT_NAME = 'B 펌프숏RR'
-DIRS = ('SHORT',)
+BOT_NAME = 'B 펌프클라이맥스'
+SIDE = 'SHORT'                # 최적화값이 'LONG'(펌프 지속 따라가기)으로 바꿀 수 있음
 SCAN_SEC = 60
 TOPN = 8                      # 스캔당 5분봉 조회 후보 수
-CHG24_MIN = 10.0              # 24H +10%↑ (1205: 8)
+CHG24_MIN = 10.0              # 24H 상승률 (최적화: 8/10/15)
 QVOL_MIN = 20e6
-VOL_MULT = 3.0                # 클라이맥스 거래량 3배↑ (1205: 2배)
-BODY_PCT = 1.5                # 클라이맥스 양봉 몸통 1.5%↑
-RSI5_MIN = 75                 # 클라이맥스 5분 RSI 75↑ (과열 확인)
-PUMP1H = (5.0, 30.0)          # 최근 1시간 +5~30% (수직펌프 제외)
-STOP_BUF = 0.3                # 클라이맥스 고가 +0.3% = 구조 손절선
-STOP_MIN_PCT = 1.0            # 구조 손절선이 진입가 +1% 미만이면 +1%로
+VOL_MULT = 3.0                # 클라이맥스 거래량 배수 (최적화: 2/3/4)
+BODY_PCT = 1.0                # 클라이맥스 양봉 몸통 1%↑ (고정)
+RSI5_MIN = 75                 # 클라이맥스 5분 RSI (최적화: 65/75/85)
+PUMP1H = (3.0, 30.0)          # 최근 1시간 상승 범위 (최적화: 상한 20/40)
+HALF_REQ = True               # 확인봉이 클라이맥스 몸통 절반 아래 마감 (최적화: 켬/끔)
+USE_BTC = True                # BTC 1H +1%·RSI70↑ 이면 차단 (최적화: 켬/끔)
+USE_STRUCT = True             # 클라이맥스 고가 위 구조손절 (숏만, 최적화: 켬/끔)
+STOP_BUF = 0.3
+STOP_MIN_PCT = 1.0
 PER_HOUR = 2
 PER_DAY = 20
 MAX_HOLD = 3
 LOSS_BAN_MIN = 60
 DAY_LOSS_BAN = 2
-BTC_BLOCK_1H = 1.0            # BTC 1H +1%↑·RSI70↑ 이면 숏 차단
+BTC_BLOCK_1H = 1.0
 BTC_BLOCK_RSI = 70
 
-# 청산 (ROI%, 비용 빼기 전). 손절 최대 -20, 익절 +40 → 비용 빼고 RR 약 1.75 이상
-SL = -20.0                    # 1205: -60, 1206v2: -20
-TP = 40.0                     # 1206v2: +60
-TRAIL_TRIG = None              # 트레일 없음: 이익을 +20대에서 끊어 RR을 1.1까지 깎음(1207 시험) → TP +40까지 둠
+SL = -20.0
+TP = 40.0
+TRAIL_TRIG = None
 TRAIL_GAP = 10.0
-BE_TRIG = None                # 본전보호 없음 (1206v2: +15 → RR 깎임)
+BE_TRIG = None
 BE_LOCK = 0.0
-TIME_MIN = 180                # 3시간 지나도 손실 중이면 정리, 6시간이면 무조건 정리
-TIME_ROI = 0.0                # 시간 지나도 손실 중인 것만 정리 (작은 이익으로 끊어 RR 깎는 것 방지)
-HARD_MIN = TIME_MIN * 2       # 최대 보유시간: 이때는 손익 상관없이 정리
+TIME_MIN = 180
+TIME_ROI = 0.0
+HARD_MIN = 360
 LIQ = -95.0
-
-COND_LINES = [
-    '[진입] 숏: 24H+%.0f%%↑ 5분 클라이맥스(거래량%.0f배·몸통%.1f%%·RSI%d↑)' % (CHG24_MIN, VOL_MULT, BODY_PCT, RSI5_MIN),
-    '  →다음봉 거래량감소+음봉+클라이맥스 몸통 절반 아래 마감 · 1H +%.0f~%.0f%%' % PUMP1H,
-    '  시간당%d·하루%d·동시%d · 손실60분/당일2패 금지 · BTC 1H+1%%·RSI70↑ 차단' % (PER_HOUR, PER_DAY, MAX_HOLD),
-    '[청산] 클라이맥스고가 손절(최대%d) · 익절+%d · %d분 지나 손실이면 정리 · 최대 %d분 · 비용%.1f' % (SL, TP, TIME_MIN, HARD_MIN, COST_ROI),
-]
-COND_SHORT = '[진입] 펌프숏 클라이맥스3배→절반되돌림 [청산] 고가손절(≤%d) TP+%d' % (SL, TP)
+PARAM_KEYS = ('SIDE', 'CHG24_MIN', 'VOL_MULT', 'RSI5_MIN', 'PUMP1H', 'HALF_REQ', 'USE_BTC', 'USE_STRUCT',
+              'SL', 'TP', 'TIME_MIN', 'HARD_MIN')
+DIRS = (SIDE,)
 
 
-def sig_core(b5):
-    """닫힌 5분봉 목록 → 신호 dict 또는 None. 실시간·백테스트 공용."""
-    if len(b5) < 40:
-        return None
-    L, P = b5[-1], b5[-2]
-    n = len(b5)
-    ci = None
-    for i in range(n - 2, n - 7, -1):          # 확인봉 직전 5개 안에서 클라이맥스
+def build_cond():
+    full = [
+        '[진입] %s: 24H+%.0f%%↑ 5분 클라이맥스(거래량%.0f배·몸통%.0f%%·RSI%d↑)' % (
+            '숏' if SIDE == 'SHORT' else '롱(펌프 지속)', CHG24_MIN, VOL_MULT, BODY_PCT, RSI5_MIN),
+        '  →다음봉 거래량감소+음봉%s · 1H +%.0f~%.0f%% · BTC필터 %s' % (
+            '+몸통절반 아래' if HALF_REQ else '', PUMP1H[0], PUMP1H[1], '켬' if USE_BTC else '끔'),
+        '  시간당%d·하루%d·동시%d · 손실%d분/당일2패 금지' % (PER_HOUR, PER_DAY, MAX_HOLD, LOSS_BAN_MIN),
+        '[청산] 손절%d%s · 익절+%d · %d분 지나 손실이면 정리 · 최대 %d분 · 비용%.1f' % (
+            SL, '·고가구조손절' if (USE_STRUCT and SIDE == 'SHORT') else '', TP, TIME_MIN, HARD_MIN, COST_ROI),
+    ]
+    short = '[진입] 펌프 클라이맥스 %.0f배→음봉 %s [청산] SL%d TP+%d' % (VOL_MULT, SIDE, SL, TP)
+    return full, short
+
+
+COND_LINES, COND_SHORT = build_cond()
+
+
+def find_climax(b5, j):
+    """j = 확인봉 인덱스. j-1~j-5 중 조건 맞는 양봉 가운데 거래량 배수가 가장 큰 봉."""
+    best = None
+    for i in range(j - 1, max(20, j - 6), -1):
         t, o, h, l, c, v = b5[i]
-        base = [x[5] for x in b5[max(0, i - 20):i]]
-        if len(base) < 10:
+        if not (c > o and (c / o - 1) * 100 >= BODY_PCT):
             continue
+        base = [x[5] for x in b5[i - 20:i]]
         av = sum(base) / len(base)
-        if c > o and (c / o - 1) * 100 >= BODY_PCT and av > 0 and v >= av * VOL_MULT:
-            ci, ratio = i, v / av
-            break
-    if ci is None:
+        if av <= 0:
+            continue
+        r = v / av
+        if best is None or r > best[1]:
+            best = (i, r)
+    return best
+
+
+def sig_core(b5, chg24=None):
+    """닫힌 5분봉 목록(마지막=확인봉) → 신호 dict 또는 None. 실시간·백테스트·최적화 공용 규칙."""
+    if len(b5) < 60:
         return None
+    j = len(b5) - 1
+    L, P = b5[j], b5[j - 1]
+    if not (L[4] < L[1] and L[4] < P[4]):
+        return None
+    cm = find_climax(b5, j)
+    if not cm or cm[1] < VOL_MULT:
+        return None
+    ci, ratio = cm
     clim = b5[ci]
-    if not (L[4] < L[1] and L[4] < P[4] and L[5] < clim[5]):
+    if L[5] >= clim[5]:
         return None
-    if L[4] > (clim[1] + clim[4]) / 2:            # 클라이맥스 몸통 절반 아래로 되돌림
+    if HALF_REQ and L[4] > (clim[1] + clim[4]) / 2:
         return None
     r5 = rsi([x[4] for x in b5[max(0, ci - 40):ci + 1]])
     if r5 is None or r5 < RSI5_MIN:
         return None
-    pump1h = (L[4] / b5[-13][1] - 1) * 100
+    pump1h = (L[4] / b5[j - 12][1] - 1) * 100
     if not (PUMP1H[0] <= pump1h < PUMP1H[1]):
         return None
     chigh = max(x[2] for x in b5[ci:])
-    stop_px = max(chigh * (1 + STOP_BUF / 100), L[4] * (1 + STOP_MIN_PCT / 100))
-    return {'side': 'SHORT', 'score': ratio, 'stop_px': stop_px, 'tag': 'B숏',
-            'why': '클라이맥스%.1f배 RSI%.0f 1H+%.0f%% 절반되돌림' % (ratio, r5, pump1h)}
+    stop_px = None
+    if USE_STRUCT and SIDE == 'SHORT':
+        stop_px = max(chigh * (1 + STOP_BUF / 100), L[4] * (1 + STOP_MIN_PCT / 100))
+    return {'side': SIDE, 'score': ratio, 'stop_px': stop_px, 'tag': 'B숏' if SIDE == 'SHORT' else 'B롱',
+            'why': '클라이맥스%.1f배 RSI%.0f 1H+%.0f%%' % (ratio, r5, pump1h)}
 
 
 def btc_allow(side, b):
-    return not (b.get('chg1h', 0) >= BTC_BLOCK_1H and b.get('rsi', 50) >= BTC_BLOCK_RSI)
+    return not (USE_BTC and b.get('chg1h', 0) >= BTC_BLOCK_1H and b.get('rsi', 50) >= BTC_BLOCK_RSI)
 
 
 def live_signals(now):
@@ -123,7 +150,7 @@ def live_signals(now):
     c.sort(reverse=True)
     out = []
     for chg, s in c[:TOPN]:
-        k = klines(s, '5m', 60)
+        k = klines(s, '5m', 70)
         sg = sig_core(k) if k else None
         if sg:
             sg['sym'] = s
@@ -132,7 +159,6 @@ def live_signals(now):
     return out
 
 
-# 백테스트용: 펌프는 중소형에서 나므로 거래대금 11~70위 + 24H 상승 상위 20
 def bt_universe(tick):
     v = sorted(((qv, s) for s, (chg, qv) in tick.items()
                 if s in S.syms and s != 'BTCUSDT' and qv >= QVOL_MIN), reverse=True)
@@ -150,7 +176,7 @@ def bt_signals(sym, b5):
         chg24 = (b5[j][4] / b5[j - 288][4] - 1) * 100
         if chg24 < CHG24_MIN:
             continue
-        sg = sig_core(b5[j - 59:j + 1])
+        sg = sig_core(b5[j - 69:j + 1])
         if sg:
             sg['why'] = '24H+%.0f%% ' % chg24 + sg['why']
             out.append((j + 1, sg))
@@ -165,6 +191,8 @@ STATE_JSON = os.path.join(CSV_DIR, TAG + '_state.json')
 ERR_LOG = os.path.join(CSV_DIR, TAG + '_error.log')
 BT_CSV = os.path.join(CSV_DIR, TAG + '_Backtest_trades.csv')
 BT_TXT = os.path.join(CSV_DIR, TAG + '_Backtest_summary.txt')
+PARAMS_JSON = os.path.join(BASE_DIR, TAG + '_params.json')   # 1207 최적화기가 만든 설정
+PARAM_STATUS = '기본값'
 STOP_FILE = os.path.join(BASE_DIR, STEM + '.STOP')
 LOCK_FILE = os.path.join(BASE_DIR, STEM + '.lock')
 
@@ -928,6 +956,9 @@ def run_backtest():
     os.makedirs(CSV_DIR, exist_ok=True)
     print(C + FILE + X)
     print('%d일 백테스트 시작 (%s) · 가상 진입·청산 규칙 그대로 · 비용 %.1f%% 반영 · 펀딩 제외' % (BT_DAYS, BOT_NAME, COST_ROI))
+    print('설정: ' + PARAM_STATUS)
+    for line in COND_LINES:
+        print(line)
     if not load_symbols() or not upd_ticker():
         print(R + '바이낸스 연결 실패: ' + S.last_err + X)
         return
@@ -1107,6 +1138,7 @@ def render(height, width=100):
             (G if bs == '상승' else R if bs == '하락' else W) + bs + X, S.btc['chg1h'], S.btc['rsi'],
             (G + '허용' + X) if ('LONG' in DIRS and btc_allow('LONG', S.btc)) else (GR + '차단' + X),
             (G + '허용' + X) if ('SHORT' in DIRS and btc_allow('SHORT', S.btc)) else (GR + '차단' + X)))
+        L.append('설정: ' + ((G if '최적화값' in PARAM_STATUS else Y) + PARAM_STATUS + X))
         if now < S.ban_until:
             L.append(R + '■ API %d 제한! %d초 뒤 재개 (호출 중지)' % (S.ban_code, S.ban_until - now) + X)
         L.extend(COND_LINES if full else [COND_SHORT])
@@ -1298,8 +1330,33 @@ def data_loop():
         time.sleep(1)
 
 
+def apply_params():
+    """최적화기 결과(합격·EV후보)만 적용. 불합격이면 기본값 유지."""
+    global COND_LINES, COND_SHORT, DIRS, PARAM_STATUS
+    if not os.path.exists(PARAMS_JSON):
+        return
+    try:
+        with open(PARAMS_JSON, encoding='utf-8') as f:
+            d = json.load(f)
+    except Exception:
+        PARAM_STATUS = '기본값(설정파일 읽기 실패)'
+        return
+    st = d.get('status', '')
+    if st not in ('합격', 'EV후보'):
+        PARAM_STATUS = '기본값 (최적화 결과 %s → 적용 안 함)' % (st or '없음')
+        return
+    for k, v in d.get('params', {}).items():
+        if k in PARAM_KEYS:
+            globals()[k] = tuple(v) if isinstance(v, list) else v
+    if 'SIDE' in d.get('params', {}):
+        DIRS = (globals()['SIDE'],)
+    COND_LINES, COND_SHORT = build_cond()
+    PARAM_STATUS = '최적화값 적용 (%s, %s)' % (st, d.get('made', ''))
+
+
 def main():
     os.chdir(BASE_DIR)
+    apply_params()
     os.makedirs(CSV_DIR, exist_ok=True)
     if '--backtest' in sys.argv:
         run_backtest()

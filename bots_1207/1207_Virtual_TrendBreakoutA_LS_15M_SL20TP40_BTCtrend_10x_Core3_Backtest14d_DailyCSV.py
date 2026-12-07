@@ -34,45 +34,57 @@ WEIGHT_SOFT = 900             # 1분 가중치 900↑ 이면 스캔 쉼 (한도 
 # ═════════ 전략 A: 15분 추세 돌파 (롱·숏) ═════════
 TAG = '1207_TrendBreakoutA'
 BOT_NAME = 'A 추세돌파'
-DIRS = ('LONG', 'SHORT')
+DIRS = ('LONG', 'SHORT')      # 최적화값이 ('SHORT',) 등으로 바꿀 수 있음
 SCAN_SEC = 120                # 15분봉 전략이라 2분마다 스캔
 TOPN = 25                     # 거래대금 상위 25종목만 감시
 QVOL_MIN = 50e6               # 24H 거래대금 5천만 USDT↑
-BREAK_N = 20                  # 직전 20봉 고가(저가) 돌파
-VOL_MULT = 1.5                # 돌파봉 거래량 1.5배↑
-RSI_LONG = (55, 75)           # 롱 RSI 범위 (과열 제외)
-RSI_SHORT = (25, 45)          # 숏 RSI 범위
-BODY_MIN = 0.5                # 돌파봉 몸통 ≥ 범위의 50% (꼬리 돌파 제외)
-EXT_MAX = 3.0                 # EMA20에서 3% 넘게 벌어지면 추격 금지
+BREAK_N = 20                  # 직전 N봉 고가(저가) 돌파 (최적화: 10/20/30)
+VOL_MULT = 1.5                # 돌파봉 거래량 배수 (최적화: 1.2~2.5)
+USE_EMA = True                # EMA20/50 같은 방향 + EMA50 기울기 필요 (최적화: 켬/끔)
+USE_RSI = True                # RSI 범위 필터 (최적화: 켬/끔)
+USE_BTC = True                # BTC 1H EMA20/50 같은 방향만 (최적화: 켬/끔)
+RSI_LONG = (55, 75)
+RSI_SHORT = (25, 45)
+BODY_MIN = 0.5                # 돌파봉 몸통 ≥ 범위의 50% (고정)
+EXT_MAX = 3.0                 # EMA20에서 3% 넘게 벌어지면 추격 금지 (고정)
 PER_HOUR = 2
 PER_DAY = 10
 MAX_HOLD = 3
-LOSS_BAN_MIN = 120            # 손실 종목 2시간 금지
+LOSS_BAN_MIN = 120
 DAY_LOSS_BAN = 2
 
-# 청산 (ROI%, 비용 빼기 전). 익절:손절 = 2:1 고정 → 비용 빼고 RR 약 1.75 (38.2 ÷ 21.8)
-SL = -20.0                    # 가격 2%
-TP = 40.0                     # 가격 4%
-TRAIL_TRIG = None              # 트레일 없음: 이익을 +20대에서 끊어 RR을 1.1까지 깎음(1207 시험) → TP +40까지 둠
+# 청산 (ROI%, 비용 빼기 전) — 최적화값이 있으면 그 값으로 바뀜
+SL = -20.0
+TP = 40.0
+TRAIL_TRIG = None             # 트레일 없음 (RR 깎임 방지)
 TRAIL_GAP = 10.0
-BE_TRIG = None                # 본전보호 없음 (RR 깎임 방지)
+BE_TRIG = None
 BE_LOCK = 0.0
-TIME_MIN = 360                # 6시간 지나도 손실 중이면 정리, 12시간이면 무조건 정리
-TIME_ROI = 0.0                # 시간 지나도 손실 중인 것만 정리 (작은 이익으로 끊어 RR 깎는 것 방지)
-HARD_MIN = TIME_MIN * 2       # 최대 보유시간: 이때는 손익 상관없이 정리
+TIME_MIN = 360                # 이 시간 지나도 손실 중이면 정리
+TIME_ROI = 0.0
+HARD_MIN = 720                # 최대 보유시간
 LIQ = -95.0
+PARAM_KEYS = ('DIRS', 'BREAK_N', 'VOL_MULT', 'USE_EMA', 'USE_RSI', 'USE_BTC', 'SL', 'TP', 'TIME_MIN', 'HARD_MIN')
 
-COND_LINES = [
-    '[진입] 15M 직전%d봉 고가/저가 종가돌파 · 거래량%.1f배↑ · 몸통%d%%↑' % (BREAK_N, VOL_MULT, BODY_MIN * 100),
-    '  EMA20>EMA50(숏 반대)·EMA50 기울기 · RSI 롱%d~%d 숏%d~%d · EMA20+%.0f%%내' % (RSI_LONG + RSI_SHORT + (EXT_MAX,)),
-    '  BTC 1H EMA20/50 같은 방향만 · 거래대금 상위%d · 시간당%d·하루%d·동시%d' % (TOPN, PER_HOUR, PER_DAY, MAX_HOLD),
-    '[청산] 손절%d · 익절+%d (2:1 고정) · %d분 지나 손실이면 정리 · 최대 %d분 · 비용%.1f' % (SL, TP, TIME_MIN, HARD_MIN, COST_ROI),
-]
-COND_SHORT = '[진입] 15M 20봉돌파+EMA정배열+거래량1.5배 [청산] SL%d TP+%d' % (SL, TP)
+
+def build_cond():
+    full = [
+        '[진입] 15M 직전%d봉 %s 종가돌파 · 거래량%.1f배↑ · 몸통%d%%↑ · EMA20+%.0f%%내' % (
+            BREAK_N, '/'.join({'LONG': '고가', 'SHORT': '저가'}[d] for d in DIRS), VOL_MULT, BODY_MIN * 100, EXT_MAX),
+        '  방향 %s · EMA필터 %s · RSI필터 %s · BTC추세 %s' % (
+            '/'.join(DIRS), '켬' if USE_EMA else '끔', '켬' if USE_RSI else '끔', '켬' if USE_BTC else '끔'),
+        '  거래대금 상위%d · 시간당%d·하루%d·동시%d' % (TOPN, PER_HOUR, PER_DAY, MAX_HOLD),
+        '[청산] 손절%d · 익절+%d · %d분 지나 손실이면 정리 · 최대 %d분 · 비용%.1f' % (SL, TP, TIME_MIN, HARD_MIN, COST_ROI),
+    ]
+    short = '[진입] 15M %d봉돌파 거래량%.1f배 %s [청산] SL%d TP+%d' % (BREAK_N, VOL_MULT, '/'.join(DIRS), SL, TP)
+    return full, short
+
+
+COND_LINES, COND_SHORT = build_cond()
 
 
 def sig_core(b15):
-    """닫힌 15분봉 목록 → 신호 dict 또는 None. 실시간·백테스트 공용."""
+    """닫힌 15분봉 목록 → 신호 dict 또는 None. 실시간·백테스트·최적화 공용 규칙."""
     if len(b15) < 60:
         return None
     c = [x[4] for x in b15]
@@ -81,7 +93,7 @@ def sig_core(b15):
     prev = b15[-BREAK_N - 1:-1]
     hh = max(x[2] for x in prev)
     ll = min(x[3] for x in prev)
-    vols = [x[5] for x in prev]
+    vols = [x[5] for x in b15[-21:-1]]
     av = sum(vols) / len(vols)
     if av <= 0:
         return None
@@ -89,40 +101,40 @@ def sig_core(b15):
     rng = L[2] - L[3]
     if rng <= 0 or vr < VOL_MULT:
         return None
-    body = abs(L[4] - L[1]) / rng
-    if body < BODY_MIN:
+    if abs(L[4] - L[1]) / rng < BODY_MIN:
         return None
     r = rsi(c[-60:])
     if r is None:
         return None
-    if (e20[-1] > e50[-1] and e50[-1] > e50[-5] and L[4] > hh and L[4] > L[1]
-            and RSI_LONG[0] <= r <= RSI_LONG[1] and (L[4] / e20[-1] - 1) * 100 <= EXT_MAX):
-        return {'side': 'LONG', 'score': vr, 'stop_px': None, 'tag': 'A롱',
-                'why': '15M %d봉고가돌파 거래량%.1f배 RSI%.0f' % (BREAK_N, vr, r)}
-    if (e20[-1] < e50[-1] and e50[-1] < e50[-5] and L[4] < ll and L[4] < L[1]
-            and RSI_SHORT[0] <= r <= RSI_SHORT[1] and (1 - L[4] / e20[-1]) * 100 <= EXT_MAX):
-        return {'side': 'SHORT', 'score': vr, 'stop_px': None, 'tag': 'A숏',
-                'why': '15M %d봉저가이탈 거래량%.1f배 RSI%.0f' % (BREAK_N, vr, r)}
+    if 'LONG' in DIRS and L[4] > hh and L[4] > L[1] and (L[4] / e20[-1] - 1) * 100 <= EXT_MAX:
+        if (not USE_EMA or (e20[-1] > e50[-1] and e50[-1] > e50[-5])) and \
+                (not USE_RSI or RSI_LONG[0] <= r <= RSI_LONG[1]):
+            return {'side': 'LONG', 'score': vr, 'stop_px': None, 'tag': 'A롱',
+                    'why': '15M %d봉고가돌파 거래량%.1f배 RSI%.0f' % (BREAK_N, vr, r)}
+    if 'SHORT' in DIRS and L[4] < ll and L[4] < L[1] and (1 - L[4] / e20[-1]) * 100 <= EXT_MAX:
+        if (not USE_EMA or (e20[-1] < e50[-1] and e50[-1] < e50[-5])) and \
+                (not USE_RSI or RSI_SHORT[0] <= r <= RSI_SHORT[1]):
+            return {'side': 'SHORT', 'score': vr, 'stop_px': None, 'tag': 'A숏',
+                    'why': '15M %d봉저가이탈 거래량%.1f배 RSI%.0f' % (BREAK_N, vr, r)}
     return None
 
 
 def btc_allow(side, b):
-    """b = {'e20','e50'} BTC 1H. 같은 방향만 허용."""
-    if b.get('e20') is None:
+    if not USE_BTC or b.get('e20') is None:
         return True
     return (b['e20'] > b['e50']) if side == 'LONG' else (b['e20'] < b['e50'])
 
 
-def universe(tick):
+def universe(tick, n):
     c = [(qv, s) for s, (chg, qv) in tick.items()
          if s in S.syms and s != 'BTCUSDT' and qv >= QVOL_MIN and not s.startswith('USDC')]
     c.sort(reverse=True)
-    return [s for _, s in c[:TOPN]]
+    return [s for _, s in c[:n]]
 
 
 def live_signals(now):
     out = []
-    for s in universe(S.tick):
+    for s in universe(S.tick, TOPN):
         if can_enter_sym(s, now):
             continue
         k = klines(s, '15m', 99)
@@ -135,23 +147,18 @@ def live_signals(now):
     return out
 
 
-# 백테스트용
 BT_UNIVERSE_N = 40
 
 
 def bt_universe(tick):
-    c = [(qv, s) for s, (chg, qv) in tick.items()
-         if s in S.syms and s != 'BTCUSDT' and qv >= QVOL_MIN and not s.startswith('USDC')]
-    c.sort(reverse=True)
-    return [s for _, s in c[:BT_UNIVERSE_N]]
+    return universe(tick, BT_UNIVERSE_N)
 
 
 def bt_signals(sym, b5):
-    """5분봉 → 15분봉으로 묶어 각 15분봉 마감 시점 신호. (진입 5분봉 인덱스, 신호) 목록."""
     b15, idx_end = agg(b5, 3)
     out = []
     for j in range(60, len(b15)):
-        sg = sig_core(b15[j - 98 if j >= 98 else 0:j + 1])
+        sg = sig_core(b15[max(0, j - 98):j + 1])
         if sg:
             out.append((idx_end[j] + 1, sg))
     return out
@@ -165,6 +172,8 @@ STATE_JSON = os.path.join(CSV_DIR, TAG + '_state.json')
 ERR_LOG = os.path.join(CSV_DIR, TAG + '_error.log')
 BT_CSV = os.path.join(CSV_DIR, TAG + '_Backtest_trades.csv')
 BT_TXT = os.path.join(CSV_DIR, TAG + '_Backtest_summary.txt')
+PARAMS_JSON = os.path.join(BASE_DIR, TAG + '_params.json')   # 1207 최적화기가 만든 설정
+PARAM_STATUS = '기본값'
 STOP_FILE = os.path.join(BASE_DIR, STEM + '.STOP')
 LOCK_FILE = os.path.join(BASE_DIR, STEM + '.lock')
 
@@ -928,6 +937,9 @@ def run_backtest():
     os.makedirs(CSV_DIR, exist_ok=True)
     print(C + FILE + X)
     print('%d일 백테스트 시작 (%s) · 가상 진입·청산 규칙 그대로 · 비용 %.1f%% 반영 · 펀딩 제외' % (BT_DAYS, BOT_NAME, COST_ROI))
+    print('설정: ' + PARAM_STATUS)
+    for line in COND_LINES:
+        print(line)
     if not load_symbols() or not upd_ticker():
         print(R + '바이낸스 연결 실패: ' + S.last_err + X)
         return
@@ -1107,6 +1119,7 @@ def render(height, width=100):
             (G if bs == '상승' else R if bs == '하락' else W) + bs + X, S.btc['chg1h'], S.btc['rsi'],
             (G + '허용' + X) if ('LONG' in DIRS and btc_allow('LONG', S.btc)) else (GR + '차단' + X),
             (G + '허용' + X) if ('SHORT' in DIRS and btc_allow('SHORT', S.btc)) else (GR + '차단' + X)))
+        L.append('설정: ' + ((G if '최적화값' in PARAM_STATUS else Y) + PARAM_STATUS + X))
         if now < S.ban_until:
             L.append(R + '■ API %d 제한! %d초 뒤 재개 (호출 중지)' % (S.ban_code, S.ban_until - now) + X)
         L.extend(COND_LINES if full else [COND_SHORT])
@@ -1298,8 +1311,33 @@ def data_loop():
         time.sleep(1)
 
 
+def apply_params():
+    """최적화기 결과(합격·EV후보)만 적용. 불합격이면 기본값 유지."""
+    global COND_LINES, COND_SHORT, DIRS, PARAM_STATUS
+    if not os.path.exists(PARAMS_JSON):
+        return
+    try:
+        with open(PARAMS_JSON, encoding='utf-8') as f:
+            d = json.load(f)
+    except Exception:
+        PARAM_STATUS = '기본값(설정파일 읽기 실패)'
+        return
+    st = d.get('status', '')
+    if st not in ('합격', 'EV후보'):
+        PARAM_STATUS = '기본값 (최적화 결과 %s → 적용 안 함)' % (st or '없음')
+        return
+    for k, v in d.get('params', {}).items():
+        if k in PARAM_KEYS:
+            globals()[k] = tuple(v) if isinstance(v, list) else v
+    if 'SIDE' in d.get('params', {}):
+        DIRS = (globals()['SIDE'],)
+    COND_LINES, COND_SHORT = build_cond()
+    PARAM_STATUS = '최적화값 적용 (%s, %s)' % (st, d.get('made', ''))
+
+
 def main():
     os.chdir(BASE_DIR)
+    apply_params()
     os.makedirs(CSV_DIR, exist_ok=True)
     if '--backtest' in sys.argv:
         run_backtest()
