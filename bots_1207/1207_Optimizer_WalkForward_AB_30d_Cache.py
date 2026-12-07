@@ -26,6 +26,25 @@ for i, a in enumerate(sys.argv):
         DAYS = int(sys.argv[i + 1])
 ONLY = next((sys.argv[i + 1].upper() for i, a in enumerate(sys.argv) if a == '--only' and i + 1 < len(sys.argv)), 'AB')
 REFRESH = '--refresh' in sys.argv
+CANDIDATE = '--candidate' in sys.argv          # 자동진화 모드: 봇 설정 대신 후보 파일만 쓰고 재검증 생략
+
+
+def _arg(name, default, cast=float):
+    for i, a in enumerate(sys.argv):
+        if a == name and i + 1 < len(sys.argv):
+            return cast(sys.argv[i + 1])
+    return default
+
+
+SL_MAX = _arg('--sl-max', 30)                  # 안전장치: 손절 상한 (ROI)
+TP_RATIO = _arg('--tp-ratio', 0.0)             # 안전장치: 익절 ≥ 손절 × 이 값
+EXCLUDE = set()
+_ex = _arg('--exclude', '', str)
+if _ex and os.path.exists(_ex):
+    try:
+        EXCLUDE = set(json.load(open(_ex, encoding='utf-8')))
+    except Exception:
+        EXCLUDE = set()
 
 # ───────── 탐색 범위 ─────────
 A_GRID = {'BREAK_N': (10, 20, 30), 'VOL_MULT': (1.2, 1.5, 2.0, 2.5), 'USE_EMA': (False, True),
@@ -38,6 +57,10 @@ B_EXIT = ([('SHORT', sl, tp, st, tm) for sl in (10, 15, 20, 30) for tp in (10, 1
            for st in (False, True) for tm in ((60, 120), (180, 360))] +
           [('LONG', sl, tp, False, tm) for sl in (10, 15, 20, 30) for tp in (10, 15, 20, 30, 40)
            for tm in ((60, 120), (180, 360))])
+
+
+A_EXIT = [x for x in A_EXIT if x[0] <= SL_MAX and x[1] >= x[0] * TP_RATIO]
+B_EXIT = [x for x in B_EXIT if x[1] <= SL_MAX and x[2] >= x[1] * TP_RATIO]
 
 
 # ───────── API·캐시 ─────────
@@ -414,6 +437,7 @@ def optimize(name, cands, entry_grid, exits, outcome_fn, pass_fn, split_t, ban_s
         mode = 'EV후보'
         pool = [r for r in res if r[2]['ev'] > 0]
     pool.sort(key=lambda r: (-r[2]['ev'] * min(1, r[2]['n'] / 60)))   # 표본 적은 조합은 EV 깎아서 순위
+    pool = [r for r in pool if describe(r[0], r[1]) not in EXCLUDE]   # 이미 시험한 조합 제외
     top = pool[:20]
     held = 0
     best = None
@@ -438,6 +462,8 @@ def optimize(name, cands, entry_grid, exits, outcome_fn, pass_fn, split_t, ban_s
             if b and b['n'] >= MIN_TEST and b['ev'] > 0:
                 best = (p, x, a, b, 'EV후보')
                 break
+    if best:
+        best = best + (held,)
     lines.append('상위 %d개 중 뒤 기간에서도 버틴 조합: %d개 %s' % (
         len(top), held, '(많을수록 운이 아닐 가능성 ↑)' if top else ''))
     for l in lines:
@@ -457,10 +483,17 @@ def b_describe(p, x):
         'O' if p['USE_BTC'] else 'X', x[1], x[2], 'O' if x[3] else 'X', x[4][0], x[4][1])
 
 
-def save_params(tag, params, status, a, b, desc):
-    path = os.path.join(BASE_DIR, tag + '_params.json')
-    d = {'status': status, 'made': datetime.now(KST).strftime('%m-%d %H:%M'), 'days': DAYS, 'params': params,
-         'train': a, 'test': b, 'desc': desc}
+def save_params(tag, params, status, a, b, desc, held=0):
+    path = os.path.join(BASE_DIR, tag + ('_candidate.json' if CANDIDATE else '_params.json'))
+    if not CANDIDATE and os.path.exists(path):         # 자동진화가 관리하는 챔피언 설정은 덮어쓰지 않음
+        try:
+            if json.load(open(path, encoding='utf-8')).get('status') == '챔피언':
+                path = os.path.join(BASE_DIR, tag + '_candidate.json')
+                print(Y + '  챔피언 설정은 자동진화가 관리 → 후보 파일로만 저장' + X)
+        except Exception:
+            pass
+    d = {'status': status, 'made': datetime.now(KST).strftime('%m-%d %H:%M'), 'made_ts': time.time(), 'days': DAYS,
+         'params': params, 'train': a, 'test': b, 'desc': desc, 'held': held}
     with open(path, 'w', encoding='utf-8') as f:
         json.dump(d, f, ensure_ascii=False, indent=1)
     return path
@@ -532,13 +565,14 @@ def main():
             a_pass, split_t, 120 * 60, a_describe)
         report += ['', '[A]'] + lines
         if best:
-            p, x, a, b, st = best
+            p, x, a, b, st, held = best
             params = dict(p, DIRS=list(p['DIRS']), SL=-float(x[0]), TP=float(x[1]), TIME_MIN=x[2][0], HARD_MIN=x[2][1])
-            path = save_params('1207_TrendBreakoutA', params, st, a, b, a_describe(p, x))
+            path = save_params('1207_TrendBreakoutA', params, st, a, b, a_describe(p, x), held)
             print((G if st == '합격' else Y) + '▶ A 선택(%s): %s' % (st, a_describe(p, x)) + X)
             print('  저장: ' + path)
             report.append('선택(%s): %s' % (st, a_describe(p, x)))
-            bot_recheck('1207_Virtual_TrendBreakoutA*.py', tick, syms, b1h, data)
+            if not CANDIDATE:
+                bot_recheck('1207_Virtual_TrendBreakoutA*.py', tick, syms, b1h, data)
         else:
             print(R + '▶ A: 앞·뒤 기간 모두 EV 플러스인 조합 없음 → 설정 저장 안 함 (이 전략은 지금 장에서 엣지 없음)' + X)
             save_params('1207_TrendBreakoutA', {}, '불합격', None, None, '')
@@ -556,21 +590,22 @@ def main():
         best, lines, nres, npass = optimize('B', cb, grid(B_GRID), B_EXIT, b_out, b_pass, split_t, 60 * 60, b_describe)
         report += ['', '[B]'] + lines
         if best:
-            p, x, a, b, st = best
+            p, x, a, b, st, held = best
             params = dict(p, PUMP1H=list(p['PUMP1H']), SIDE=x[0], SL=-float(x[1]), TP=float(x[2]),
                           USE_STRUCT=x[3], TIME_MIN=x[4][0], HARD_MIN=x[4][1])
-            path = save_params('1207_PumpShortRR_B', params, st, a, b, b_describe(p, x))
+            path = save_params('1207_PumpShortRR_B', params, st, a, b, b_describe(p, x), held)
             print((G if st == '합격' else Y) + '▶ B 선택(%s): %s' % (st, b_describe(p, x)) + X)
             print('  저장: ' + path)
             report.append('선택(%s): %s' % (st, b_describe(p, x)))
-            bot_recheck('1207_Virtual_PumpShortRR_B*.py', tick, syms, b1h, data)
+            if not CANDIDATE:
+                bot_recheck('1207_Virtual_PumpShortRR_B*.py', tick, syms, b1h, data)
         else:
             print(R + '▶ B: 앞·뒤 기간 모두 EV 플러스인 조합 없음 → 설정 저장 안 함 (이 전략은 지금 장에서 엣지 없음)' + X)
             save_params('1207_PumpShortRR_B', {}, '불합격', None, None, '')
             report.append('선택 없음 (불합격)')
 
     import re
-    path = os.path.join(BASE_DIR, '1207_Optimizer_report.txt')
+    path = os.path.join(BASE_DIR, '1207_Optimizer_report%s.txt' % ('_auto' if CANDIDATE else ''))
     with open(path, 'w', encoding='utf-8') as f:
         f.write('\n'.join(re.sub(r'\033\[[0-9;]*m', '', x) for x in report))
     print('\n보고서: ' + path)

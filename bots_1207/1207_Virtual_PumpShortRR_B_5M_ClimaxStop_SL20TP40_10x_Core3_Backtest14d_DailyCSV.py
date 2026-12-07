@@ -184,6 +184,14 @@ def bt_signals(sym, b5):
 
 
 # ═════════ 아래는 A·B 공통 엔진 ═════════
+# 칸(slot): champ = 챔피언(기본), chal = 도전자. 자동진화 총괄(1207_AutoEvolve)이 --slot chal 로 따로 켬
+SLOT = next((sys.argv[i + 1] for i, a in enumerate(sys.argv) if a == '--slot' and i + 1 < len(sys.argv)), 'champ')
+SLOT_KOR = {'champ': '챔피언', 'chal': '도전자'}.get(SLOT, SLOT)
+TAG_BASE = TAG
+if SLOT != 'champ':
+    TAG = TAG + '_' + SLOT
+    STEM = STEM + '_' + SLOT
+DAILY_LOSS_STOP = -100.0      # 안전장치: 이 칸의 오늘 실현 순ROI 합이 -100 이하면 오늘 신규 진입 정지
 CSV_DIR = os.path.join(BASE_DIR, 'csv_' + TAG)
 TRADES_CSV = os.path.join(CSV_DIR, TAG + '_trades.csv')
 DAILY_CSV = os.path.join(CSV_DIR, TAG + '_DailyPerf.csv')
@@ -526,6 +534,12 @@ def scan():
         blk('하루'); return
     if S.used_w >= WEIGHT_SOFT:
         blk('API'); return
+    with S.lock:
+        today_sum = sum(t['net'] for t in S.trades if t['mode'] == '정' and t['date'] == kst_date(now))
+    if today_sum <= DAILY_LOSS_STOP:
+        blk('일손실정지'); return
+    if os.path.exists(os.path.join(BASE_DIR, STEM + '.PAUSE')):
+        blk('총괄정지'); return
     sigs = live_signals(now)
     sigs.sort(key=lambda x: -x['score'])
     for sg in sigs:
@@ -1128,7 +1142,7 @@ def render(height, width=100):
     rp = [p for p in pos if p['mode'] == '리']
     L = []
     for lvi, (days, nh, nc, ns, full, btcrow) in enumerate(LV):
-        L = [C + FILE + X + (Y + ' 약식' + X if lvi else '')]
+        L = [C + FILE + X + ' ' + (G if SLOT == 'champ' else Y) + '[' + SLOT_KOR + ']' + X + (Y + ' 약식' + X if lvi else '')]
         el = int(now - S.start)
         L.append('시작 %s · 현재 %s · 경과 %d시간 %d분' % (
             datetime.fromtimestamp(S.start, KST).strftime('%m-%d %H:%M'),
@@ -1241,7 +1255,7 @@ def render(height, width=100):
             L.append(S.daily_msg)
         L.append('기록 → ' + os.path.basename(CSV_DIR) + '\\')
         L.append('[Q 종료 (+Enter)] 가상봇 · 주문 없음 · 입력: ' + S.inbuf)
-        L.append(C + FILE + X)
+        L.append(C + FILE + X + ' [' + SLOT_KOR + ']')
         if len(L) <= height - 1:
             break
     if len(L) > height - 1:
@@ -1296,7 +1310,16 @@ def key_loop():
 
 def data_loop():
     while S.run and not load_symbols():
-        time.sleep(30)
+        for _ in range(30):                       # 연결 실패 중에도 정지 표시·실행 표시(lock) 유지
+            if os.path.exists(STOP_FILE):
+                S.run = False
+                return
+            try:
+                with open(LOCK_FILE, 'w') as f:
+                    f.write(str(time.time()))
+            except Exception:
+                pass
+            time.sleep(1)
     t_mark = t_tick = t_btc = 0
     while S.run:
         now = time.time()
@@ -1342,7 +1365,7 @@ def apply_params():
         PARAM_STATUS = '기본값(설정파일 읽기 실패)'
         return
     st = d.get('status', '')
-    if st not in ('합격', 'EV후보'):
+    if st not in ('합격', 'EV후보', '챔피언', '도전자'):
         PARAM_STATUS = '기본값 (최적화 결과 %s → 적용 안 함)' % (st or '없음')
         return
     for k, v in d.get('params', {}).items():
