@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 # 1207 A·B봇 자동진화 총괄 (챔피언·도전자 + 매일 최적화 + 안전장치)
 # 하는 일
+# 1208 수정: 도전자 15건↑ EV≤-10 조기 은퇴 · B 펌프 롱(따라가기) 후보 금지(실시간 롱 EV -18.7, 꼬리손실 -41.5)
 #  ① 봇마다 챔피언(지금 조건)을 켜 두고, 도전자(최적화 조건)를 옆에서 같이 가상매매
 #  ② 매일 09:05 최적화기 실행 → 앞 2/3 기간으로 고르고 뒤 1/3로 검증한 후보만 → 안전검사 → 도전자로 투입
 #  ③ 5분마다 실시간 성적 판정: 도전자 50건↑·EV>0·RR≥1.5·PF≥1.3·챔피언보다 EV↑ → 승격
@@ -41,6 +42,8 @@ SAFE_HARD_MAX = 1440          # 최대 보유 24시간
 CAND_HELD_MIN = 5             # EV후보는 '상위 20개 중 뒤 기간에서도 버틴 조합' 5개↑일 때만
 PROMOTE_N, RETIRE_N, CHAMP_STOP_N = 50, 30, 100
 IDLE_DAYS, IDLE_MIN = 7, 5
+EARLY_N, EARLY_EV = 15, -10.0  # 1208: 15건↑인데 EV -10 이하면 30건 기다리지 않고 바로 은퇴
+BANNED = {'B': {'SIDE': 'LONG'}}  # 1208: 펌프 롱(따라가기) 금지 — 실시간 EV -18.7, 리버스(숏) +16.6, 꼬리손실 -41.5
 PROMOTE_RR, PROMOTE_PF = 1.5, 1.3
 MAX_CHANGE_PER_DAY = 1        # 봇마다 하루 승격·투입 1번
 RESTART_MAX_PER_HOUR = 3
@@ -244,8 +247,18 @@ def fs(s):
 
 
 # ───────── 안전검사 ─────────
+def banned_reason(k, p):
+    for key, val in BANNED.get(k, {}).items():
+        if p.get(key) == val:
+            return '금지 조건 %s=%s' % (key, val)
+    return None
+
+
 def safety_check(k, cand, st):
     p = cand.get('params') or {}
+    ban = banned_reason(k, p)
+    if ban:
+        return ban
     if cand.get('status') not in ('합격', 'EV후보'):
         return '최적화 결과 %s' % (cand.get('status') or '없음')
     if cand.get('status') == 'EV후보' and cand.get('held', 0) < CAND_HELD_MIN:
@@ -296,7 +309,7 @@ def optimizer_thread(t0):
     else:
         log('최적화 시작 (%d일, 손절≤%.0f, 익절≥손절×%.1f)' % (OPT_DAYS, SAFE_SL_MAX, SAFE_TP_RATIO))
         cmd = [sys.executable, opt[-1], '--candidate', '--days', str(OPT_DAYS), '--sl-max', str(SAFE_SL_MAX),
-               '--tp-ratio', str(SAFE_TP_RATIO), '--exclude', TRIED]
+               '--tp-ratio', str(SAFE_TP_RATIO), '--b-sides', 'SHORT', '--exclude', TRIED]
         try:
             with open(os.path.join(EVO, 'optimizer_last.txt'), 'w', encoding='utf-8') as out:
                 r = subprocess.run(cmd, cwd=BASE_DIR, stdout=out, stderr=subprocess.STDOUT, timeout=7200)
@@ -363,7 +376,12 @@ def evaluate(st):
             hs = stats(read_trades(k, 'chal', b['chal_since']))
             cw = stats(read_trades(k, 'champ', b['chal_since']))      # 같은 기간 챔피언
             age_d = (time.time() - b['chal_since']) / 86400
-            if hs and hs['n'] >= RETIRE_N and hs['ev'] <= 0:
+            ban = banned_reason(k, (jload(params_path(k, 'chal'), {}) or {}).get('params') or {})
+            if ban:
+                retire(k, st, ban)
+            elif hs and hs['n'] >= EARLY_N and hs['ev'] <= EARLY_EV:
+                retire(k, st, '조기 은퇴: %d건 EV %+.2f (≤%.0f)' % (hs['n'], hs['ev'], EARLY_EV))
+            elif hs and hs['n'] >= RETIRE_N and hs['ev'] <= 0:
                 retire(k, st, '30건↑ EV %+.2f' % hs['ev'])
             elif age_d >= IDLE_DAYS and (not hs or hs['n'] < IDLE_MIN):
                 retire(k, st, '%d일 %d건 (신호 부족)' % (IDLE_DAYS, hs['n'] if hs else 0))
@@ -470,8 +488,8 @@ def render(st):
     nt = next_opt_ts()
     L.append('시작 %s · 현재 %s · 경과 %d시간 %d분' % (fmt_t(S.start), now_kst().strftime('%m-%d %H:%M:%S'), el // 3600, el % 3600 // 60))
     L.append('다음 최적화 %s (%d시간 %d분 뒤) · 최근 최적화 %s' % (fmt_t(nt), (nt - now) // 3600, (nt - now) % 3600 // 60, st['last_opt_date'] or '-'))
-    L.append(GR + '[안전] 손절≤%.0f · 익절≥손절×%.1f · 최대%d분 · 도전자1 · 하루교체%d · 승격%d건 · 은퇴%d건 · 실거래X' % (
-        SAFE_SL_MAX, SAFE_TP_RATIO, SAFE_HARD_MAX, MAX_CHANGE_PER_DAY, PROMOTE_N, RETIRE_N) + X)
+    L.append(GR + '[안전] 손절≤%.0f · 익절≥손절×%.1f · 최대%d분 · 도전자1 · 하루교체%d · 승격%d건 · 은퇴%d건(%d건 EV≤%.0f 조기) · B롱X · 실거래X' % (
+        SAFE_SL_MAX, SAFE_TP_RATIO, SAFE_HARD_MAX, MAX_CHANGE_PER_DAY, PROMOTE_N, RETIRE_N, EARLY_N, EARLY_EV) + X)
     if S.busy:
         L.append(Y + '■ ' + S.busy + X)
     L.append('─' * 20)

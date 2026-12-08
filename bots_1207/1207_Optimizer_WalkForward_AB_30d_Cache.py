@@ -38,6 +38,7 @@ def _arg(name, default, cast=float):
 
 SL_MAX = _arg('--sl-max', 30)                  # 안전장치: 손절 상한 (ROI)
 TP_RATIO = _arg('--tp-ratio', 0.0)             # 안전장치: 익절 ≥ 손절 × 이 값
+B_SIDES = tuple(_arg('--b-sides', 'SHORT', str).upper().split(','))   # 1208: 펌프 롱(따라가기) 기본 제외 — 실시간 롱 EV -18.7·꼬리손실 -41.5
 EXCLUDE = set()
 _ex = _arg('--exclude', '', str)
 if _ex and os.path.exists(_ex):
@@ -60,7 +61,7 @@ B_EXIT = ([('SHORT', sl, tp, st, tm) for sl in (10, 15, 20, 30) for tp in (10, 1
 
 
 A_EXIT = [x for x in A_EXIT if x[0] <= SL_MAX and x[1] >= x[0] * TP_RATIO]
-B_EXIT = [x for x in B_EXIT if x[1] <= SL_MAX and x[2] >= x[1] * TP_RATIO]
+B_EXIT = [x for x in B_EXIT if x[1] <= SL_MAX and x[2] >= x[1] * TP_RATIO and x[0] in B_SIDES]
 
 
 # ───────── API·캐시 ─────────
