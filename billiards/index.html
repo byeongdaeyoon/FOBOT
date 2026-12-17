@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>뒤돌리기 장단장 모션 인포그래픽</title>
+<meta name="claude:search" content="3구 당구 뒤돌리기 한 수를 움직이는 그림으로 풀어 본 인포그래픽입니다. 흰 수구가 노란공을 1/2 두께로 맞고 오른쪽 장쿠션, 위 단쿠션, 왼쪽 장쿠션을 거쳐 빨간공에 맞는 장면이 재생됩니다. 재생, 속도, 시간 막대, 기준선 보기 버튼과 단계 카드, 당점·두께 그림이 함께 있습니다. 당구 레슨 해설판, 쓰리쿠션 경로도와 비슷합니다.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Gothic+A1:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0e3a2f;--bg2:#0a2d24;--ink:#f4f1e8;--mut:#b9cbbf;--red:#e8313a;--yel:#f5c518;--blue:#3b82f6;--line:#ffffff26}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Gothic A1",system-ui,sans-serif;overflow-x:clip}
+header{max-width:1240px;margin:auto;padding:22px 16px 6px}
+h1{font-size:clamp(30px,5vw,48px);line-height:1.05;margin:0 0 6px;font-weight:800}
+header p{margin:0;color:var(--mut);max-width:70ch}
+main{max-width:1240px;margin:auto;padding:12px 16px 28px;display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:28px;align-items:start}
+@media(max-width:820px){main{grid-template-columns:minmax(0,1fr)}}
+.stage{display:flex;flex-direction:column;align-items:center}
+.badges{width:100%;max-width:480px;display:flex;justify-content:space-between;gap:8px;font-weight:600;font-size:14px;margin-bottom:-2px}
+.badges span{background:var(--red);color:#fff;padding:4px 12px;border-radius:8px 8px 0 0}
+.badges span+span{background:#ffffff1f}
+svg#t{width:100%;max-width:480px;height:auto;display:block}
+.under{width:100%;max-width:480px;text-align:center;font-weight:600;margin-top:2px}
+.under b{color:#ff6b6b}
+.ctl{width:100%;max-width:480px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:14px}
+button,select{font:inherit;font-size:16px;min-height:44px;border-radius:10px;border:1px solid var(--line);background:#ffffff14;color:var(--ink);padding:0 14px;cursor:pointer}
+button.main{background:var(--red);border-color:var(--red);font-weight:800;min-width:96px}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--yel);outline-offset:2px}
+label.chk{display:flex;align-items:center;gap:6px;min-height:44px;font-size:15px;cursor:pointer}
+label.chk input{width:20px;height:20px}
+input[type=range]{width:100%;accent-color:var(--red);height:32px}
+h2{font-size:22px;margin:0 0 12px;line-height:1.2}
+.steps{list-style:none;margin:0 0 22px;padding:0;display:grid;gap:8px}
+.steps li{display:grid;grid-template-columns:40px minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px 12px;border-radius:12px;background:var(--bg2);border:1px solid transparent;transition:.25s;cursor:pointer}
+.steps li .n{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;font-weight:800;background:#ffffff1a}
+.steps li strong{display:block;font-size:16px}
+.steps li small{color:var(--mut);font-size:14px}
+.steps li em{font-style:normal;font-weight:800;font-size:15px;color:var(--mut)}
+.steps li.on{border-color:var(--red);background:#5a1a1f66}
+.steps li.on .n{background:var(--red)}
+.steps li.done .n{background:#ffffff40}
+.kv{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:22px}
+.kv div{background:var(--bg2);border-radius:12px;padding:12px;text-align:center}
+.kv svg{width:84px;height:84px;display:block;margin:0 auto 6px}
+.kv b{display:block;font-size:20px;line-height:1.2}
+.kv small{color:var(--mut);font-size:13px}
+.tip{background:#f4f1e8;color:#1b1b1b;border-radius:14px;padding:16px 18px}
+.tip h3{margin:0 0 6px;font-size:18px}
+.tip ul{margin:0;padding-left:1.1em}
+.tip li{margin:3px 0}
+.tip b{color:#c41d25}
+footer{max-width:1240px;margin:auto;padding:0 16px 28px;color:var(--mut);font-size:13px}
+@media(prefers-reduced-motion:reduce){.steps li{transition:none}}
+</style>
+</head>
+<body>
+<header>
+<h1>뒤돌리기, 오른쪽 장쿠션 30으로 보내 한 바퀴</h1>
+<p>노란공 오른쪽 면을 1/2 두께로 맞히고 상단 왼쪽 1팁 회전으로 장-단-장을 돌아 빨간공에 맞습니다. 재생을 누르면 한 수가 순서대로 움직입니다.</p>
+</header>
+<main>
+<section class="stage">
+<div class="badges"><span>뒤돌리기 · 장단장</span><span>해설 경로</span></div>
+<svg id="t" viewBox="-62 -48 524 906" role="img" aria-label="당구대 위 수구 경로 그림">
+<defs>
+<radialGradient id="gw" cx=".35" cy=".3" r=".75"><stop offset="0" stop-color="#fff"/><stop offset=".7" stop-color="#e9e6dc"/><stop offset="1" stop-color="#a9a59a"/></radialGradient>
+<radialGradient id="gy" cx=".35" cy=".3" r=".75"><stop offset="0" stop-color="#fff6b8"/><stop offset=".55" stop-color="#f5c518"/><stop offset="1" stop-color="#a87b00"/></radialGradient>
+<radialGradient id="gr" cx=".35" cy=".3" r=".75"><stop offset="0" stop-color="#ff9a9a"/><stop offset=".55" stop-color="#d3141c"/><stop offset="1" stop-color="#6e0207"/></radialGradient>
+<linearGradient id="gc" x1="0" x2="1"><stop offset="0" stop-color="#f2e3c4"/><stop offset=".25" stop-color="#d8b67a"/><stop offset="1" stop-color="#3a2212"/></linearGradient>
+<filter id="sh" x="-50%" y="-50%" width="200%" height="200%"><feDropShadow dx="1.5" dy="2" stdDeviation="1.6" flood-opacity=".35"/></filter>
+</defs>
+<rect x="-44" y="-44" width="488" height="888" rx="26" fill="#3b2414"/>
+<rect x="-8" y="-8" width="416" height="816" fill="#1e5bb8"/>
+<rect x="0" y="0" width="400" height="800" fill="#fff"/>
+<g id="grid" stroke="#111" stroke-width="1" opacity=".55"></g>
+<g id="dia" fill="#fff"></g>
+<g id="sys" opacity="0" style="transition:opacity .3s">
+<line x1="-26" y1="471" x2="426" y2="267" stroke="#111" stroke-width="1.6"/>
+<line x1="-26" y1="498" x2="426" y2="296" stroke="#0b8f86" stroke-width="1.6"/>
+<line x1="-26" y1="498" x2="384" y2="498" stroke="#0b8f86" stroke-width="1.6"/>
+<circle cx="-26" cy="471" r="5" fill="#111"/><circle cx="-26" cy="498" r="5" fill="#111"/><circle cx="426" cy="267" r="5" fill="#111"/>
+<path d="M-40 471h-6v27h6" fill="none" stroke="#f59e0b" stroke-width="2"/><text x="-54" y="492" fill="#f59e0b" font-size="22" font-weight="800" text-anchor="middle">4</text>
+<path d="M440 267h6v29h-6" fill="none" stroke="#f59e0b" stroke-width="2"/><text x="456" y="289" fill="#f59e0b" font-size="22" font-weight="800" text-anchor="middle">3</text>
+</g>
+<text x="452" y="330" fill="#fff" font-size="20" font-weight="800" text-anchor="middle">30</text>
+<polyline id="ghost" fill="none" stroke="#e8313a" stroke-width="3" stroke-opacity=".22" stroke-linejoin="round"/>
+<polyline id="trail" fill="none" stroke="#e8313a" stroke-width="3.4" stroke-linejoin="round" stroke-linecap="round"/>
+<g id="arrows" fill="#e8313a"></g>
+<circle id="vb" cx="125" cy="412" r="10" fill="none" stroke="#333" stroke-width="1.5" stroke-dasharray="3 3"/>
+<g id="hits"></g>
+<g id="cue" opacity=".55"><rect x="-3.2" y="16" width="6.4" height="250" rx="3" fill="url(#gc)"/><rect x="-3.4" y="13" width="6.8" height="6" rx="2" fill="#2b6cb0"/></g>
+<circle id="y" r="10" fill="url(#gy)" filter="url(#sh)"/>
+<circle id="r" r="10" fill="url(#gr)" filter="url(#sh)"/>
+<circle id="w" r="10" fill="url(#gw)" filter="url(#sh)"/>
+<g id="burst" opacity="0"><circle cx="380" cy="494" r="28" fill="none" stroke="#e8313a" stroke-width="3"/><text x="318" y="560" fill="#e8313a" font-size="24" font-weight="800" text-anchor="middle">득점</text></g>
+</svg>
+<div class="under">두께 1/2 · 당점 상단 왼쪽 1팁 | <b>끝까지 밀어 부드럽게</b></div>
+<div class="ctl">
+<button class="main" id="play">재생</button>
+<button id="rst">처음부터</button>
+<select id="spd" aria-label="재생 속도"><option value=".5">0.5배</option><option value="1" selected>1배</option><option value="2">2배</option></select>
+<label class="chk"><input type="checkbox" id="sysOn"> 기준선 보기</label>
+<input type="range" id="scrub" min="0" max="1000" value="0" aria-label="시간 막대">
+</div>
+</section>
+<section>
+<h2>한 수의 흐름</h2>
+<ol class="steps" id="steps"></ol>
+<h2>치는 법 세 가지</h2>
+<div class="kv">
+<div><svg viewBox="-50 -50 100 100"><circle r="40" fill="#fff"/><g stroke="#999" stroke-width="1" fill="none"><circle r="13"/><circle r="26"/><line x1="-40" x2="40"/><line y1="-40" y2="40"/></g><circle cx="-13" cy="-15" r="7" fill="#3b82f6"/></svg><b>왼쪽 1팁</b><small>당점 · 상단</small></div>
+<div><svg viewBox="-50 -50 100 100"><circle cx="0" cy="-4" r="22" fill="#f5c518"/><circle cx="22" cy="10" r="22" fill="none" stroke="#fff" stroke-dasharray="4 3" stroke-width="2"/><line x1="22" y1="10" x2="22" y2="48" stroke="#e8313a" stroke-width="3"/></svg><b>1/2</b><small>노란공 오른쪽 면</small></div>
+<div><svg viewBox="-50 -50 100 100"><rect x="-26" y="-44" width="52" height="88" rx="4" fill="none" stroke="#fff" stroke-width="3"/><polyline points="26,-10 -12,-44 -26,-38 14,30" fill="none" stroke="#e8313a" stroke-width="3"/></svg><b>장-단-장</b><small>쿠션 순서</small></div>
+</div>
+<div class="tip">
+<h3>실수하기 쉬운 곳</h3>
+<ul>
+<li>1쿠션이 30보다 <b>아래</b>로 가면 2쿠션이 왼쪽 장쿠션에 먼저 닿아 짧아집니다.</li>
+<li>두께가 두꺼우면 수구가 힘을 잃어 3쿠션 뒤 빨간공까지 못 갑니다.</li>
+<li>왼쪽 회전이 1쿠션에서 각을 위로 세워 줍니다. 회전을 빼면 각이 눕습니다.</li>
+<li>기준선: 왼쪽 4와 오른쪽 3을 잇는 선 위에 노란공이 있습니다.</li>
+</ul>
+</div>
+</section>
+</main>
+<footer>공 위치와 경로는 올린 사진을 측정해 옮긴 값이며, 두께는 경로 각도에서 추정했습니다.</footer>
+<script>
+{
+const $=i=>document.getElementById(i),R=10;
+const W=[87.5,534],G=[125,412],Y=[119,393],RD=[384,498];
+const P=[W,G,[390,278],[84,10],[10,49],[371,483]];
+// grid & diamonds
+$('grid').innerHTML=[1,2,3].map(x=>`<line x1="${x*100}" y1="0" x2="${x*100}" y2="800"/>`).join('')+[1,2,3,4,5,6,7].map(y=>`<line x1="0" y1="${y*100}" x2="400" y2="${y*100}"/>`).join('');
+let d='';for(let y=0;y<=800;y+=100)d+=`<circle cx="-26" cy="${y}" r="3.2"/><circle cx="426" cy="${y}" r="3.2"/>`;
+for(let x=0;x<=400;x+=100)d+=`<circle cx="${x}" cy="-26" r="3.2"/><circle cx="${x}" cy="826" r="3.2"/>`;
+$('dia').innerHTML=d;
+const pts=P.map(p=>p.join(',')).join(' ');
+$('ghost').setAttribute('points',pts);$('trail').setAttribute('points',pts);
+// lengths
+const seg=[];let L=0;for(let i=1;i<P.length;i++){const l=Math.hypot(P[i][0]-P[i-1][0],P[i][1]-P[i-1][1]);seg.push([L,l]);L+=l}
+$('trail').style.strokeDasharray=L;
+// arrows at middles
+$('arrows').innerHTML=seg.map(([s,l],i)=>{const a=P[i],b=P[i+1],m=i==0?[a[0]+(b[0]-a[0])*.62,a[1]+(b[1]-a[1])*.62]:[(a[0]+b[0])/2,(a[1]+b[1])/2],ang=Math.atan2(b[1]-a[1],b[0]-a[0])*180/Math.PI;return `<path data-s="${s+l*.5}" opacity="0" transform="translate(${m}) rotate(${ang})" d="M8 0 L-6 -6.5 L-6 6.5Z"/>`}).join('');
+const hitLab=[[400+14,278,'①'],[84,-14,'②'],[-14,49,'③']];
+$('hits').innerHTML=hitLab.map(([x,y,t],i)=>`<g id="h${i}" opacity="0"><circle cx="${P[i+2][0]}" cy="${P[i+2][1]}" r="16" fill="none" stroke="#f59e0b" stroke-width="3"/><text x="${x}" y="${y+7}" font-size="20" font-weight="800" fill="#f59e0b" text-anchor="middle">${t}</text></g>`).join('');
+const steps=[['큐 스트로크','상단 왼쪽 1팁, 부드럽게 밀어 치기',''],['노란공 1/2 두께','오른쪽 면을 맞고 수구는 오른쪽으로',''],['1쿠션 오른쪽 장','도착점 30, 왼쪽 회전이 각을 세움','①'],['2쿠션 위 단쿠션','왼쪽 구석 근처를 맞음','②'],['3쿠션 왼쪽 장','구석에서 바로 꺾여 대각선으로','③'],['빨간공 득점','노란공 뒤를 크게 돌아 도착','득점']];
+$('steps').innerHTML=steps.map((s,i)=>`<li data-i="${i}"><span class="n">${i+1}</span><span><strong>${s[0]}</strong><small>${s[1]}</small></span><em>${s[2]}</em></li>`).join('');
+const li=[...$('steps').children];
+// timeline (ms): cue 0-900, travel 900-5600, after 5600-6800
+const T0=900,TT=4700,END=6800;
+const vy=[Y[0]-G[0],Y[1]-G[1]].map(v=>v/20);
+const ru=[RD[0]-P[5][0],RD[1]-P[5][1]].map(v=>v/20);
+const ease=t=>1-(1-t)**1.7;
+const at=s=>{for(let i=0;i<seg.length;i++){const[a,l]=seg[i];if(s<=a+l||i==seg.length-1){const k=Math.min(1,(s-a)/l);return[P[i][0]+(P[i+1][0]-P[i][0])*k,P[i][1]+(P[i+1][1]-P[i][1])*k]}}};
+const set=(e,p)=>{e.setAttribute('cx',p[0]);e.setAttribute('cy',p[1])};
+const cAng=Math.atan2(G[0]-W[0],-(G[1]-W[1]))*180/Math.PI;
+let t=0,run=false,last=0,spd=1;
+function draw(){
+ // cue
+ const back=t<600?-Math.sin(t/600*Math.PI)*28*(t<300?t/300:1):t<T0?(t-600)/300*-6:-6;
+ const off=t<600?28*Math.min(1,t/300)-(t>300?28*(t-300)/300:0):0;
+ $('cue').setAttribute('transform',`translate(${W[0]},${W[1]}) rotate(${cAng}) translate(0,${t<T0?Math.max(0,off)+ (t>=600?0:0):0})`);
+ $('cue').style.opacity=t<T0+300?.55:Math.max(0,.55-(t-T0-300)/600);
+ const k=t<T0?0:Math.min(1,(t-T0)/TT),s=ease(k)*L;
+ set($('w'),t<T0?W:at(s));
+ $('trail').style.strokeDashoffset=L-s;
+ for(const a of $('arrows').children)a.setAttribute('opacity',s>=+a.dataset.s?1:0);
+ // yellow moves after contact
+ const sG=seg[0][1],sY=s>sG?Math.min(1,(s-sG)/(L*.35)):0,my=90*(1-(1-sY)**2);
+ set($('y'),[Y[0]+vy[0]*my,Y[1]+vy[1]*my]);
+ $('vb').setAttribute('opacity',s<sG?1:.5);
+ // red after hit
+ const hr=t>T0+TT?Math.min(1,(t-T0-TT)/900):0,mr=28*(1-(1-hr)**2);
+ set($('r'),[RD[0]+ru[0]*mr,RD[1]+ru[1]*mr]);
+ $('burst').setAttribute('opacity',hr);
+ for(let i=0;i<3;i++)$('h'+i).setAttribute('opacity',s>=seg[i+1][0]+seg[i+1][1]-.5?1:0);
+ // steps
+ const bounds=[0,seg[1][0],seg[2][0],seg[3][0],seg[4][0],L-.5];
+ let cur=t<T0?0:0;for(let i=1;i<6;i++)if(t>=T0&&s>=bounds[i]-.01)cur=i;if(t<T0)cur=0;else if(cur==0)cur=1;
+ li.forEach((e,i)=>{e.className=i==cur?'on':i<cur?'done':''});
+ $('scrub').value=Math.round(t/END*1000);
+}
+function loop(now){if(!run)return;t+=(now-last)*spd;last=now;if(t>=END){t=END;run=false;$('play').textContent='다시 재생'}draw();if(run)requestAnimationFrame(loop)}
+function play(){if(t>=END)t=0;run=true;last=performance.now();$('play').textContent='일시정지';requestAnimationFrame(loop)}
+function pause(){run=false;$('play').textContent='재생'}
+$('play').onclick=()=>run?pause():play();
+$('rst').onclick=()=>{t=0;draw();play()};
+$('spd').onchange=e=>spd=+e.target.value;
+$('sysOn').onchange=e=>$('sys').style.opacity=e.target.checked?1:0;
+$('scrub').oninput=e=>{pause();t=e.target.value/1000*END;draw()};
+li.forEach((e,i)=>e.onclick=()=>{pause();const b=[0,seg[0][1]+1,seg[2][0]+1,seg[3][0]+1,seg[4][0]+1,L];if(i==0)t=450;else{const target=b[i]/L;let lo=0,hi=1;for(let n=0;n<30;n++){const m=(lo+hi)/2;ease(m)<target?lo=m:hi=m}t=T0+hi*TT+(i==5?900:0)}draw()});
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+if(reduce){t=END;draw();$('play').textContent='다시 재생'}else{draw();setTimeout(play,600)}
+}
+</script>
+</body>
+</html>
