@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>뒤돌리기 장단장 모션 인포그래픽</title>
-<meta name="claude:search" content="3구 당구 뒤돌리기 한 수를 움직이는 그림으로 풀어 본 인포그래픽입니다. 흰 수구가 파란 당구대 위에서 노란공을 1/2 두께로 맞고 오른쪽 장쿠션, 위 단쿠션, 왼쪽 장쿠션을 거쳐 빨간공에 맞는 장면이 재생됩니다. 재생, 속도, 시간 막대, 기준선 보기 버튼과 단계 카드, 당점·두께 그림이 함께 있습니다. 당구 레슨 해설판, 쓰리쿠션 경로도와 비슷합니다.">
+<meta name="claude:search" content="3구 당구 뒤돌리기 한 수를 움직이는 그림으로 풀어 본 인포그래픽입니다. 흰 수구가 파란 당구대 위에서 노란공을 1/2 두께로 맞고 오른쪽 장쿠션, 위 단쿠션, 왼쪽 장쿠션을 거쳐 빨간공에 맞는 장면이 재생됩니다. 공의 점무늬가 굴러가는 방향으로 회전하며, 재생, 속도, 시간 막대, 기준선 보기 버튼과 단계 카드, 당점·두께 그림이 함께 있습니다. 당구 레슨 해설판, 쓰리쿠션 경로도와 비슷합니다.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Gothic+A1:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
@@ -57,13 +57,13 @@ footer{max-width:1240px;margin:auto;padding:0 16px 28px;color:var(--mut);font-si
 <body>
 <header>
 <h1>뒤돌리기, 오른쪽 장쿠션 30으로 보내 한 바퀴</h1>
-<p>노란공 오른쪽 면을 1/2 두께로 맞히고 상단 왼쪽 1팁 회전으로 장-단-장을 돌아 빨간공에 맞습니다. 재생을 누르면 한 수가 순서대로 움직입니다.</p>
+<p>노란공 오른쪽 면을 1/2 두께로 맞히고 상단 왼쪽 1팁 회전으로 장-단-장을 돌아 빨간공에 맞습니다. 재생을 누르면 공 점무늬가 구르는 방향대로 돌며 한 수가 움직입니다.</p>
 </header>
 <main>
 <section class="stage">
 <div class="badges"><span>뒤돌리기 · 장단장</span><span>해설 경로</span></div>
 <svg id="t" viewBox="-46 -6 790 1238" role="img" aria-label="당구대 위 수구 경로 그림">
-<defs><filter id="sh" x="-50%" y="-50%" width="200%" height="200%"><feDropShadow dx="2" dy="3" stdDeviation="2.2" flood-opacity=".4"/></filter>
+<defs><radialGradient id="shade" cx=".36" cy=".3" r=".72"><stop offset="0" stop-color="#fff" stop-opacity=".75"/><stop offset=".18" stop-color="#fff" stop-opacity=".18"/><stop offset=".6" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".45"/></radialGradient><filter id="sh" x="-50%" y="-50%" width="200%" height="200%"><feDropShadow dx="2" dy="3" stdDeviation="2.2" flood-opacity=".4"/></filter>
 <linearGradient id="gc" x1="0" x2="1"><stop offset="0" stop-color="#f2e3c4"/><stop offset=".25" stop-color="#d8b67a"/><stop offset="1" stop-color="#3a2212"/></linearGradient></defs>
 <image href="table.webp" x="0" y="0" width="696" height="1226"/>
 <g id="sys" opacity="0" style="transition:opacity .3s" stroke-width="2.4"></g>
@@ -74,9 +74,9 @@ footer{max-width:1240px;margin:auto;padding:0 16px 28px;color:var(--mut);font-si
 <circle id="vb" r="21.5" fill="none" stroke="#fff" stroke-width="2.4" stroke-dasharray="5 4"/>
 <g id="hits"></g>
 <g id="cue" opacity=".6"><rect x="-4.5" y="30" width="9" height="380" rx="4" fill="url(#gc)"/><rect x="-4.7" y="26" width="9.4" height="8" rx="3" fill="#2b6cb0"/></g>
-<image id="y" href="ball_y.png" width="48" height="48" filter="url(#sh)"/>
-<image id="r" href="ball_r.png" width="48" height="48" filter="url(#sh)"/>
-<image id="w" href="ball_w.png" width="48" height="48" filter="url(#sh)"/>
+<g id="y" filter="url(#sh)"></g>
+<g id="r" filter="url(#sh)"></g>
+<g id="w" filter="url(#sh)"></g>
 <g id="burst" opacity="0"><circle id="bc" r="40" fill="none" stroke="#fff" stroke-width="4"/><text id="bt" fill="#fff" font-size="36" font-weight="800" text-anchor="middle">득점</text></g>
 </svg>
 <div class="under">두께 1/2 · 당점 상단 왼쪽 1팁 | <b>끝까지 밀어 부드럽게</b></div>
@@ -146,7 +146,21 @@ const vy=[Y[0]-G[0],Y[1]-G[1]].map(v=>v/(2*R));
 const ru=[RD[0]-E[0],RD[1]-E[1]].map(v=>v/(2*R));
 const ease=t=>1-(1-t)**1.7;
 const at=s=>{for(let i=0;i<seg.length;i++){const[a,l]=seg[i];if(s<=a+l||i==seg.length-1){const k=Math.min(1,(s-a)/l);return[P[i][0]+(P[i+1][0]-P[i][0])*k,P[i][1]+(P[i+1][1]-P[i][1])*k]}}};
-const set=(e,p)=>{e.setAttribute('x',p[0]-24);e.setAttribute('y',p[1]-24)};
+// 3D 회전: 공 표면 점 6개를 실제로 굴려서 그림
+const mul=(A,B)=>A.map(r=>[0,1,2].map(j=>r[0]*B[0][j]+r[1]*B[1][j]+r[2]*B[2][j]));
+const rot=(a,th)=>{const[x,y,z]=a,c=Math.cos(th),s=Math.sin(th),C=1-c;return[[c+x*x*C,x*y*C-z*s,x*z*C+y*s],[y*x*C+z*s,c+y*y*C,y*z*C-x*s],[z*x*C-y*s,z*y*C+x*s,c+z*z*C]]};
+const roll=(dx,dy)=>{const l=Math.hypot(dx,dy);return l<1e-9?[[1,0,0],[0,1,0],[0,0,1]]:rot([-dy/l,dx/l,0],l/R)};
+const DOTS=[[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]];
+const BALL={w:['#f6f3ec','#d3141c',.17],y:['#f7c51c','#d3141c',.17],r:['#d8121b','#ffffff',.13]};
+const M0={w:mul(rot([1,0,0],.55),rot([0,1,0],.4)),y:mul(rot([1,0,0],-.5),rot([0,1,0],.7)),r:mul(rot([0,1,0],-.6),rot([1,0,0],.35))};
+const set=(e,p,M)=>{const[b,dc,dr]=BALL[e.id];let h=`<circle r="${R}" fill="${b}"/>`;
+ for(const d of DOTS){const x=M[0][0]*d[0]+M[0][1]*d[1]+M[0][2]*d[2],y=M[1][0]*d[0]+M[1][1]*d[1]+M[1][2]*d[2],z=M[2][0]*d[0]+M[2][1]*d[1]+M[2][2]*d[2];
+  if(z>0.02)h+=`<ellipse transform="translate(${(x*R).toFixed(2)},${(y*R).toFixed(2)}) rotate(${(Math.atan2(y,x)*180/Math.PI).toFixed(1)})" rx="${(dr*R*z).toFixed(2)}" ry="${(dr*R).toFixed(2)}" fill="${dc}"/>`}
+ e.innerHTML=h+`<circle r="${R}" fill="url(#shade)"/>`;e.setAttribute('transform',`translate(${p[0]},${p[1]})`)};
+// 수구: 구간마다 누적 회전 + 왼쪽 회전(옆돌림)
+const segM=[M0.w];for(let i=0;i<seg.length;i++){const a=P[i],b=P[i+1];segM.push(mul(roll(b[0]-a[0],b[1]-a[1]),segM[i]))}
+const cueM=s=>{let i=0;while(i<seg.length-1&&s>seg[i][0]+seg[i][1])i++;const k=Math.max(0,Math.min(seg[i][1],s-seg[i][0]))/seg[i][1],a=P[i],b=P[i+1];
+ return mul(rot([0,0,1],1.6*(1-Math.exp(-s/500))*Math.PI),mul(roll((b[0]-a[0])*k,(b[1]-a[1])*k),segM[i]))};
 const cAng=Math.atan2(G[0]-W[0],-(G[1]-W[1]))*180/Math.PI;
 let t=0,run=false,last=0,spd=1;
 function draw(){
@@ -154,14 +168,14 @@ function draw(){
  $('cue').setAttribute('transform',`translate(${W[0]},${W[1]}) rotate(${cAng}) translate(0,${t<T0?off:0})`);
  $('cue').style.opacity=t<T0+300?.6:Math.max(0,.6-(t-T0-300)/600);
  const k=t<T0?0:Math.min(1,(t-T0)/TT),s=ease(k)*L;
- set($('w'),t<T0?W:at(s));
+ set($('w'),t<T0?W:at(s),t<T0?M0.w:cueM(s));
  $('trail').style.strokeDashoffset=L-s;
  for(const a of $('arrows').children)a.setAttribute('opacity',s>=+a.dataset.s?1:0);
  const sG=seg[0][1],sY=s>sG?Math.min(1,(s-sG)/(L*.35)):0,my=130*(1-(1-sY)**2);
- set($('y'),[Y[0]+vy[0]*my,Y[1]+vy[1]*my]);
+ set($('y'),[Y[0]+vy[0]*my,Y[1]+vy[1]*my],mul(roll(vy[0]*my,vy[1]*my),M0.y));
  $('vb').setAttribute('opacity',s<sG?1:.5);
- const hr=t>T0+TT?Math.min(1,(t-T0-TT)/900):0,mr=12*(1-(1-hr)**2);
- set($('r'),[RD[0]+ru[0]*mr,RD[1]+ru[1]*mr]);
+ const hr=t>T0+TT?Math.min(1,(t-T0-TT)/900):0,mr=34*(1-(1-hr)**2);
+ set($('r'),[RD[0]+ru[0]*mr,RD[1]+ru[1]*mr],mul(roll(ru[0]*mr,ru[1]*mr),M0.r));
  $('burst').setAttribute('opacity',hr);
  for(let i=0;i<3;i++)$('h'+i).setAttribute('opacity',s>=seg[i+1][0]+seg[i+1][1]-.5?1:0);
  const bounds=[0,seg[1][0],seg[2][0],seg[3][0],seg[4][0],L-.5];
