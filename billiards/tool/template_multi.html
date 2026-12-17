@@ -384,9 +384,12 @@ $('pshow').onclick=()=>{PSHOW=!PSHOW;$('pshow').classList.toggle('on',PSHOW);$('
 // 다시 누르기: 같은 캡처에서 손대지 않고 또 누르면 다음 후보로 다시 찾음
 let REDO={key:'',snap:'',vi:0};const snapS=()=>JSON.stringify([S.W,S.Y,S.R,S.H,ORD(),CUR,ROT,BED]);
 const redoVi=key=>{const again=REDO.key===key&&REDO.snap===snapS();REDO.vi=again?REDO.vi+1:0;REDO.key=key;return REDO.vi};
-const redoNote=what=>{const n=DET?.an||1,i=(DET?.ai||0)+1;REDO.snap=snapS();
- return n>1?`<b>다시 찾기 ${i}/${n}번째 후보</b>${i===1?' (가장 잘 맞는 것)':''}: 수구 <b>${NM[ORD()[0]]}</b> → 1적구 ${NM[ORD()[1]]} → 2적구 ${NM[ORD()[2]]}${DET?.wr?` (흰공 자리 후보 ${DET.wr+1})`:''}. 틀리면 <b>‘${what}’를 한 번 더</b> 누르세요 — 누를 때마다 다음 후보를 찾습니다. `:'<b>캡처 그림을 다시 읽었습니다.</b> 후보는 이것 하나입니다. '};
-$('pfit').onclick=()=>{if(!WK){setMsg('먼저 캡처 그림을 넣어 주세요.');return}pause();clearTimeout(chainT);SHOT=false;setShoot();const vi=redoVi('p');detect(true,null,vi);t=0;draw();if(!PSHOW)$('pshow').click();setMsg('<b>경로선에 맞춰 쿠션점을 다시 찾았습니다.</b> '+redoNote('캡처대로 경로 맞추기')+$('msg').innerHTML)};
+const MN={1:'① 색·경로선 끝',2:'② 밝은 점(공의 반짝임)',3:'③ 경로선 꺾이는 곳'};
+const redoNote=what=>{const n=DET?.an||1,i=(DET?.ai||0)+1;REDO.snap=snapS();const ck=DET?.chk;
+ const head=(DET?.wm?`흰공 찾은 방법: <b>${DET.wm.map(m=>MN[m]).join(' + ')}</b>. `:'')+(ck?`<br><b>검수 ${ck.ok}/${ck.n}</b> — ${ck.it.map(([t2,v])=>(v?'✔ ':'✘ ')+t2).join(' · ')}<br>`:'');
+ const pass=ck&&ck.ok===ck.n;
+ return (pass?`<b style="color:#4ade80">검수 통과: 캡처 그림과 재생기 배치가 같습니다.</b> 다시 누를 필요 없습니다. `:ck?`<b style="color:#f87171">검수 불일치</b> — ✘ 항목이 캡처와 다릅니다. ‘${what}’를 한 번 더 누르면 <b>다른 방법</b>으로 다시 찾습니다. `:'')+head+(n>1?`<b>다시 찾기 ${i}/${n}번째 후보</b>${i===1?' (가장 잘 맞는 것)':''}: 수구 <b>${NM[ORD()[0]]}</b> → 1적구 ${NM[ORD()[1]]} → 2적구 ${NM[ORD()[2]]}${DET?.wr?` (흰공 자리 후보 ${DET.wr+1})`:''}. 틀리면 <b>‘${what}’를 한 번 더</b> 누르세요 — 누를 때마다 다음 후보를 찾습니다. `:'<b>캡처 그림을 다시 읽었습니다.</b> 후보는 이것 하나입니다. ')};
+$('pfit').onclick=()=>{if(!WK){setMsg('먼저 캡처 그림을 넣어 주세요.');return}pause();clearTimeout(chainT);SHOT=false;setShoot();const vi=redoVi('p');detect(true,null,vi);t=0;draw();if(!PSHOW)$('pshow').click();setMsg('<b>경로선에 맞춰 쿠션점을 다시 찾았습니다.</b> '+redoNote('캡처대로 경로 맞추기')+(DET?.body||''))};
 $('capCol').onchange=$('ovl').onchange=()=>draw();
 $('addH').onclick=()=>{if(!editing)setEdit(true);adding=!adding;$('addH').classList.toggle('on',adding);setMsg(adding?'당구대에서 쿠션 가까이를 누르면 쿠션점이 추가됩니다.':'')};
 $('delH').onclick=()=>{S.H.pop();recompute()};
@@ -523,7 +526,18 @@ function detect1(pathOnly,forced,lck,quiet,vi){if(!WK)return;if(SAVEDPLAY){SAVED
   let bestW=null,bv=0;for(const b of cw){if(!inBed(b.x,b.y,bw*.015)||nearYR(b.x,b.y,1.5))continue;const tc=touch(b),fit=Math.min(b.n,Aexp)/Math.max(b.n,Aexp),nearE=b.end||EP.some(g=>Math.hypot(g.e.x-b.x,g.e.y-b.y)<rL*1.6);
    const v=(b.wc?1:.8)*(b.wc?.5+.5*fit:1)*(b.round?1.3:1)*(tc>=1&&tc<=8?2:1)*(nearE?3:1);b.v2=v;if(v>bv){bv=v;bestW=b}}
   // 흰공 후보 순위(다시 누르면 다음 후보도 봄)
-  for(const b of cw.filter(b=>b.v2>=bv*.25).sort((a,b)=>b.v2-a.v2)){if(WC.length>=3)break;if(!WC.some(q=>Math.hypot(q.x-b.x,q.y-b.y)<rL*1.5))WC.push(b)}
+  const addWC=(b,m)=>{const q=WC.find(q=>Math.hypot(q.x-b.x,q.y-b.y)<rL*1.2);if(q){if(!q.ms.includes(m))q.ms.push(m);return}WC.push({...b,m,ms:[m]})};
+  // 방법 ① 색·경로선 끝
+  let c1=0;for(const b of cw.filter(b=>b.v2>=bv*.25).sort((a,b)=>b.v2-a.v2)){if(c1>=3)break;if(!WC.some(q=>Math.hypot(q.x-b.x,q.y-b.y)<rL*1.2)){addWC(b,1);c1++}}
+  // 방법 ② 밝은 점: 바닥보다 밝은 흰빛(공의 반짝이는 점) 덩어리. 선은 바닥보다 어두워서 빠짐
+  const bL=(BC[0]+BC[1]+BC[2])/3,hm=new Uint8Array(N);for(let y=Math.round(y0+bw*.015);y<y1-bw*.015;y++)for(let x=Math.round(x0+bw*.015);x<x1-bw*.015;x++){const i=y*w+x,r=d[i*4],g2=d[i*4+1],b=d[i*4+2],[,sa]=hsv(r,g2,b);if((r+g2+b)/3>Math.min(250,bL+12)&&sa<.3&&!LC(r,g2,b))hm[i]=1}
+  blobs(hm,w,h).filter(b=>b.n>=2&&b.n<Aexp*3&&!nearYR(b.x,b.y,1.5)).sort((a,b)=>b.n-a.n).slice(0,2).forEach(b=>addWC({...b,round:true,wc:1},2));
+  // 방법 ③ 경로선이 꺾이는 곳: 공(1적구)에서 경로가 꺾임. 선끼리 엇갈리는 곳(4갈래)·곧은 선(맞은편 2갈래)은 뺌
+  const kk2=[];for(let y=Math.round(y0);y<y1;y+=2)for(let x=Math.round(x0);x<x1;x+=2){if(!isL(x,y)||!inBed(x,y,bw*.06)||nearYR(x,y,1.8))continue;const on=[];for(let q=0;q<ND;q++){const an=q/ND*Math.PI*2,cx=x+Math.cos(an)*R1,cy=y+Math.sin(an)*R1;on.push(isL(cx,cy)||isL(cx+1,cy)||isL(cx,cy+1))}
+   if(on.every(v=>v))continue;const cls=[];for(let q=0;q<ND;q++){if(on[q]&&!on[(q+ND-1)%ND]){let sx=0,sy=0,j=q;while(on[j%ND]&&j<q+ND){sx+=Math.cos(j/ND*Math.PI*2);sy+=Math.sin(j/ND*Math.PI*2);j++}cls.push(Math.atan2(sy,sx))}}
+   if(cls.length===2){let da=Math.abs(cls[0]-cls[1]);if(da>Math.PI)da=2*Math.PI-da;if(da<Math.PI*.8)kk2.push({x,y})}}
+  const KG=[];for(const p2 of kk2){const g=KG.find(g=>Math.hypot(g.x/g.n-p2.x,g.y/g.n-p2.y)<rL*2);if(g){g.x+=p2.x;g.y+=p2.y;g.n++}else KG.push({x:p2.x,y:p2.y,n:1})}
+  KG.filter(g=>g.n>=2).sort((a,b)=>b.n-a.n).slice(0,2).forEach(g=>addWC({x:g.x/g.n,y:g.y/g.n,n:Aexp,round:true,wc:0},3));
   if(bestW)found.W=bestW}
  // 손으로 찍은 공 자리 (공 찍어 맞추기): 찍은 곳 둘레의 같은 색 점 가운데로 살짝 다듬음
  if(forced)for(const[key,f]of[['W',isW],['Y',isY],['R',isR]]){const q=forced[key];if(!q)continue;const rr=Math.max(4,bw*.035);let sx=0,sy=0,n=0;
@@ -552,16 +566,25 @@ function detect1(pathOnly,forced,lck,quiet,vi){if(!WK)return;if(SAVEDPLAY){SAVED
  const search=()=>{const b0=score([]);let top=[{H:[],bs:b0,v:b0}];for(let m=1;m<1<<hs.length;m++){const sub=hs.filter((_,i)=>m>>i&1);for(const p of perms(sub)){const sc2=score(p),v=sc2+.02*p.length;if(top.length<5||v>top[top.length-1].v){top.push({H:p,bs:sc2,v});top.sort((a,b)=>b.v-a.v);if(top.length>5)top.pop()}}}
   return{bestH:top[0].H,bs:top[0].bs,best:top[0].v,top}};
  // 수구가 먼저 맞히는 공(제1적구) 찾기: 흰공에서 나온 선이 어느 공으로 가는지 봄
- const ratio=(A,B)=>{const[a,b]=onLine(A,B);return b?a/b:0};let swap=false,ordS=null,cueF=null,SR=null;
+ const ratio=(A,B)=>{const[a,b]=onLine(A,B);return b?a/b:0};
+ const bL0=(BC[0]+BC[1]+BC[2])/3,ballAt=(c,p)=>{const[cx,cy]=toI(p),rr=Math.max(4,bw*.035);let n=0,hi=0;for(let y=Math.round(cy-rr);y<=cy+rr;y++)for(let x=Math.round(cx-rr);x<=cx+rr;x++){if(x<0||y<0||x>=w||y>=h||Math.hypot(x-cx,y-cy)>rr)continue;const i=(y*w+x)*4,r=d[i],g2=d[i+1],b=d[i+2];
+   if(c==='y'&&isY(r,g2,b))n++;else if(c==='r'&&isR(r,g2,b))n++;else if(c==='w'){const[,sa]=hsv(r,g2,b);if((r+g2+b)/3>Math.min(250,bL0+10)&&sa<.3&&!LC(r,g2,b))hi++}}return c==='w'?hi>=1:n>=3};
+ const verifyAlt=A2=>{const o=A2.o,P=A2.P,it=[];for(const c of'wyr')it.push([NM[c]+' 자리에 '+NM[c]+'이 있음',ballAt(c,P[c])]);
+  it.push(['쿠션 3번 이상',A2.sr.bestH.length>=3||hits.length<3]);it.push(['경로선 일치 60% 이상',A2.sr.bs>=.6]);it.push([`수구(${NM[o[0]]})→1적구(${NM[o[1]]}) 선이 있음`,ratio(toI(P[o[0]]),toI(P[o[1]]))>=.4]);
+  return{it,ok:it.filter(q=>q[1]).length,n:it.length}};let swap=false,ordS=null,cueF=null,SR=null;
  // 공 순서를 직접 고른 경우: 수구·1적구·2적구를 그 색으로 정함
  // 후보 만들기: (흰공 후보) × (공 순서 6가지)를 모두 경로선과 견줘 점수 순으로 줄 세움. '캡처대로 …' 버튼을 다시 누르면 다음 후보를 보여 줌
  const ORDV=$('ord').value,OR6=['wyr','wry','ywr','yrw','rwy','ryw'];let alts=[];
- if(pathOnly){const o=keep.ord,P={[o[0]]:keep.W,[o[1]]:keep.Y,[o[2]]:keep.R};nY=P[o[1]];nR=P[o[2]];const sr=search();alts=(sr.top.filter(t=>t.v>=sr.top[0].v-.25&&(t.H.length>=3||hits.length<3)).length?sr.top.filter(t=>t.v>=sr.top[0].v-.25&&(t.H.length>=3||hits.length<3)):[sr.top[0]]).map(t=>({o,P,sr:{bestH:t.H,bs:t.bs,best:t.v},val:t.v}))}
+ if(pathOnly){const o=keep.ord,P={[o[0]]:keep.W,[o[1]]:keep.Y,[o[2]]:keep.R};nY=P[o[1]];nR=P[o[2]];const sr=search();alts=(sr.top.filter(t=>t.v>=sr.top[0].v-.25&&(t.H.length>=3||hits.length<3)).length?sr.top.filter(t=>t.v>=sr.top[0].v-.25&&(t.H.length>=3||hits.length<3)):[sr.top[0]]).map(t=>({o,P,sr:{bestH:t.H,bs:t.bs,best:t.v},val:t.v}));alts.forEach(A2=>A2.chk=verifyAlt(A2))}
  else{const Ws=found.W&&WC.length?WC:[found.W||null];
   Ws.forEach((Wc,rank)=>{const P={w:Wc?toM(Wc.x,Wc.y):colPos('w'),y:nY0,r:nR0};for(const o of(ORDV==='auto'?(Wc?OR6:['wyr','wry']):[ORDV])){nY=P[o[1]];nR=P[o[2]];const sr=search();
    // 수구→1적구 사이에 선이 있으면 더 믿음. 흰공 수구가 흔해서 조금 더 줌. 흰공 후보 순위가 낮으면 조금 뺌
    const val=sr.best+(Wc||o[0]!=='w'?.35*ratio(toI(P[o[0]]),toI(P[o[1]])):0)+(o[0]==='w'?.06:0)-.08*rank-(hits.length>=3?.25*(3-Math.min(3,sr.bestH.length)):0);alts.push({o,P,Wc,sr,val})}});
-  alts.sort((a,b)=>b.val-a.val)}
+  // 검수: 놓은 자리마다 캡처에 정말 그 색 공이 있는지, 경로선이 맞는지, 수구→1적구 선이 있는지 봄
+  for(const A2 of alts){A2.chk=verifyAlt(A2);A2.val+=.25*A2.chk.ok/A2.chk.n+(A2.chk.ok===A2.chk.n?.3:0)}
+  alts.sort((a,b)=>b.val-a.val);
+  // 다시 누를 때마다 다른 방법이 먼저 나오게: 방법별 1등을 앞으로
+  const first=[],seen=new Set();for(const A2 of alts){const m=A2.Wc?.m||1;if(!seen.has(m)){seen.add(m);first.push(A2)}}alts=[...first.sort((a,b)=>b.val-a.val),...alts.filter(a=>!first.includes(a))]}
  const AI=alts.length?(vi||0)%alts.length:0,A=alts[AI];ordS=A.o;SR=A.sr;nY=A.P[A.o[1]];nR=A.P[A.o[2]];cueF=A.P[A.o[0]];
  if(!pathOnly&&A.Wc)found.W=A.Wc;if(!pathOnly&&!found.W)cueF=null;
  let{bestH,bs}=SR;
@@ -593,10 +616,13 @@ function detect1(pathOnly,forced,lck,quiet,vi){if(!WK)return;if(SAVEDPLAY){SAVED
   for(let y=Math.round(b.y-rr);y<=b.y+rr;y++)for(let x=Math.round(b.x-rr);x<=b.x+rr;x++){if(x<0||y<0||x>=w||y>=h||Math.hypot(x-b.x,y-b.y)>rr)continue;const i=(y*w+x)*4,r=d[i],g2=d[i+1],bb=d[i+2];if(!notBed(r,g2,bb))continue;cs[0].push(r);cs[1].push(g2);cs[2].push(bb)}
   if(cs[0].length>=4){const med=a=>a.sort((p,q)=>p-q)[a.length>>1];C[kk]=hex(cs.map(med))}}
  S.C=C;
- DET={found,hits:bestH,score:bs,ai:AI,an:alts.length,wr:A&&A.Wc?WC.indexOf(A.Wc):0};
+ // 검수 경로 항목은 다듬은 뒤 최종 일치율로 다시 봄
+ if(A&&A.chk){const it=A.chk.it.map(q=>[...q]);it[3]=['쿠션 3번 이상',bestH.length>=3||hits.length<3];it[4]=[`경로선 일치 60% 이상 (지금 ${Math.round(bs*100)}%)`,bs>=.6];A.chk={it,ok:it.filter(q=>q[1]).length,n:it.length}}
+ DET={found,hits:bestH,score:bs,ai:AI,an:alts.length,wr:0,wm:A&&A.Wc?A.Wc.ms:null,chk:A&&A.chk};
  S.W=[cl(nW[0],RC,4-RC),cl(nW[1],RC,8-RC)];S.Y=[cl(nY[0],RC,4-RC),cl(nY[1],RC,8-RC)];S.R=[cl(nR[0],RC,4-RC),cl(nR[1],RC,8-RC)];S.H=bestH;S.ord=ordS;delete S.swap;if(keep)Object.assign(S,keep);DET.lck=lck;DET.lf=lf;if(quiet)return;
  const miss=['W','Y','R'].filter(k=>!found[k]).map(k=>({W:'흰공',Y:'노란공',R:'빨간공'})[k]);
- setMsg((weak?'<b>경로선이 또렷하지 않아 쿠션점을 넣지 않았습니다.</b> ‘쿠션점 추가’로 직접 찍어 주세요. ':'')+`인식 결과(경로선 ${LCN[lck]} · 공 순서 ${ordS.split('').map(c=>NM[c].slice(0,1)).join('→')}): 공 ${3-miss.length}개${miss.length?` (<b>${miss.join('·')}</b>을 못 찾아 이전 자리를 씀)`:''}${found.W?.line?' (흰공은 경로선 끝으로 추정)':''}, 쿠션점 <b>${bestH.length}개</b>${bs>=0?`, 경로선 일치 ${Math.round(bs*100)}%`:''}. 틀린 곳은 ‘배치 고치기’로 끌어서 고치세요.`);
+ const CK=DET.chk,ckT=CK?(CK.ok===CK.n?'<b style="color:#4ade80">검수 통과</b>(캡처와 같음). ':`<b style="color:#f87171">검수 불일치 ${CK.ok}/${CK.n}</b>: ${CK.it.filter(q=>!q[1]).map(q=>q[0]).join(', ')} — ‘캡처대로 공 배치 맞추기’를 누르면 다른 방법으로 다시 찾습니다. `):'';
+ DET.body=(weak?'<b>경로선이 또렷하지 않아 쿠션점을 넣지 않았습니다.</b> ‘쿠션점 추가’로 직접 찍어 주세요. ':'')+`인식 결과(경로선 ${LCN[lck]} · 공 순서 ${ordS.split('').map(c=>NM[c].slice(0,1)).join('→')}): 공 ${3-miss.length}개${miss.length?` (<b>${miss.join('·')}</b>을 못 찾아 이전 자리를 씀)`:''}${found.W?.line?' (흰공은 경로선 끝으로 추정)':''}, 쿠션점 <b>${bestH.length}개</b>${bs>=0?`, 경로선 일치 ${Math.round(bs*100)}%`:''}. 틀린 곳은 ‘배치 고치기’로 끌어서 고치세요.`;setMsg(ckT+DET.body);
  drawSrc();t=0;recompute();saveCur();refreshSum()}
 function drawSrc(){const{c,w,h}=WK,k=sc.width/w;sc.height=Math.round(h*k);sg.drawImage(c,0,0,sc.width,sc.height);const[x0,y0,x1,y1]=BED.map(v=>v*k);
  sg.strokeStyle='#38e1ff';sg.lineWidth=2;sg.strokeRect(x0,y0,x1-x0,y1-y0);sg.fillStyle='#38e1ff';for(const[x,y]of[[x0,y0],[x1,y1],[x1,y0],[x0,y1]]){sg.beginPath();sg.arc(x,y,7,0,7);sg.fill()}
@@ -613,7 +639,7 @@ $('pick2').onclick=()=>$('pick').click();
 // 캡처대로 공 배치 맞추기: 캡처 그림에서 흰공·노란공·빨간공 자리를 다시 읽어 그대로 놓고 경로도 다시 찾음
 $('bfit').onclick=()=>{if(!WK){setMsg('먼저 캡처 그림을 넣거나 위의 캡처 번호를 누르세요.');return}pause();clearTimeout(chainT);if(editing)setEdit(false);SHOT=false;setShoot();const vi=redoVi('b');detect(false,null,vi);t=0;draw();
  const f=DET?.found||{},miss=['W','Y','R'].filter(k=>!f[k]).map(k=>NM[k.toLowerCase()]);
- setMsg((miss.length?`<b>${miss.join('·')}을 캡처에서 못 찾았습니다.</b> ‘공 찍어 맞추기’로 직접 찍어 주세요. `:'<b>캡처 그림대로 공 3개를 다시 놓았습니다.</b> ')+redoNote('캡처대로 공 배치 맞추기')+$('msg').innerHTML)};
+ setMsg((miss.length?`<b>${miss.join('·')}을 캡처에서 못 찾았습니다.</b> ‘공 찍어 맞추기’로 직접 찍어 주세요. `:'<b>캡처 그림대로 공 3개를 다시 놓았습니다.</b> ')+redoNote('캡처대로 공 배치 맞추기')+(DET?.body||''))};
 $('pick').onclick=()=>{if(!WK)return;if(PICK){PICK=null;$('pick').classList.remove('on');sc.classList.remove('pick');setMsg('공 찍어 맞추기를 그만뒀습니다.');drawSrc();return}
  pause();if(editing)setEdit(false);PICK=[];$('pick').classList.add('on');sc.classList.add('pick');sc.scrollIntoView({block:'nearest'});pickMsg()};
 let srcDrag=null;SRCSYNC=()=>{if(WK&&!sc.hidden&&BED)drawSrc()};
