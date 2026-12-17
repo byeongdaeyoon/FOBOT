@@ -510,12 +510,12 @@ function morph(m,w,h,k,erode){const o=new Uint8Array(w*h),t2=new Uint8Array(w*h)
  for(let x=0;x<w;x++){let c=0;for(let y=-k;y<h+k;y++){if(y+k<h&&y+k>=0)c+=t2[(y+k)*w+x];const yo=y-k-1;if(yo>=0)c-=t2[yo*w+x];if(y>=0&&y<h){const n=Math.min(h-1,y+k)-Math.max(0,y-k)+1;o[y*w+x]=erode?(c>=n?1:0):(c>0?1:0)}}}return o}
 function blobs(m,w,h){const lab=new Int32Array(w*h),out=[];let id=0;const st=new Int32Array(w*h);
  for(let i=0;i<w*h;i++){if(!m[i]||lab[i])continue;id++;let sp=0,n=0,sx=0,sy=0,a=1e9,b=-1,c=1e9,e=-1;st[sp++]=i;lab[i]=id;while(sp){const j=st[--sp],x=j%w,y=(j/w)|0;n++;sx+=x;sy+=y;if(x<a)a=x;if(x>b)b=x;if(y<c)c=y;if(y>e)e=y;for(const q of[j-1,j+1,j-w,j+w]){if(q<0||q>=w*h||lab[q]||!m[q])continue;if((q==j-1&&x==0)||(q==j+1&&x==w-1))continue;lab[q]=id;st[sp++]=q}}const bw2=b-a+1,bh2=e-c+1,fill=n/(bw2*bh2),asp=bw2/bh2;out.push({n,x:sx/n,y:sy/n,round:fill>.55&&fill<.97&&asp>.6&&asp<1.65})}return out}
-// 당점 읽기: 캡처의 당점 그림(동그라미 + 파란 점)에서 파란 점이 동그라미 가운데에서 어디 있는지 봄
+// 당점 읽기: 캡처의 당점 그림(동그라미 + 파란 점 또는 빨간 점)에서 그 점이 동그라미 가운데에서 어디 있는지 봄
 function readTip(){const{w,h,d}=WK,[x0,y0,x1,y1]=BED,bw=x1-x0,m=bw*.06;
- const isB=i=>{const r=d[i],g2=d[i+1],b=d[i+2];return b>130&&b-r>60&&b-g2>40};
+ const isB=i=>{const r=d[i],g2=d[i+1],b=d[i+2];return(b>130&&b-r>60&&b-g2>40)||(r>150&&r-g2>80&&r-b>70)};
  const bm=new Uint8Array(w*h);for(let y=0;y<h;y++)for(let x=0;x<w;x++){if(x>x0-m&&x<x1+m&&y>y0-m&&y<y1+m)continue;if(isB((y*w+x)*4))bm[y*w+x]=1}
  const dots=blobs(bm,w,h).filter(b=>b.n>=4&&b.n<bw*bw*.01).sort((a,b)=>b.n-a.n);
- for(const dt of dots.slice(0,3)){const R=Math.round(bw*.3),xa=Math.max(0,Math.round(dt.x-R)),xb=Math.min(w,Math.round(dt.x+R)),ya=Math.max(0,Math.round(dt.y-R)),yb=Math.min(h,Math.round(dt.y+R)),W2=xb-xa,H2=yb-ya;if(W2<10||H2<10)continue;
+ for(const dt of dots.slice(0,8)){const R=Math.round(bw*.3),xa=Math.max(0,Math.round(dt.x-R)),xb=Math.min(w,Math.round(dt.x+R)),ya=Math.max(0,Math.round(dt.y-R)),yb=Math.min(h,Math.round(dt.y+R)),W2=xb-xa,H2=yb-ya;if(W2<10||H2<10)continue;
   const lum=[];for(let y=ya;y<yb;y+=2)for(let x=xa;x<xb;x+=2){const i=(y*w+x)*4;lum.push(d[i]+d[i+1]+d[i+2])}lum.sort((a,b)=>a-b);const bg=lum[Math.floor(lum.length*.7)];
   const lm=new Uint8Array(W2*H2);for(let y=ya;y<yb;y++)for(let x=xa;x<xb;x++){const i=(y*w+x)*4;const r=d[i],g2=d[i+1],b=d[i+2],L=r+g2+b;if(isB(i)||(L<bg-60&&L>110&&Math.max(r,g2,b)-Math.min(r,g2,b)<40))lm[(y-ya)*W2+x-xa]=1}
   // 동그라미 찾기: 파란 점 둘레에서 가운데·반지름을 바꿔 가며, 둘레 48점이 회색 선 위에 가장 많이 놓이는 원(가장 큰 바깥 원)을 고름
@@ -595,15 +595,23 @@ function detect1(pathOnly,forced,lck,quiet,vi){if(!WK)return;if(SAVEDPLAY){SAVED
  // 수구가 먼저 맞히는 공(제1적구) 찾기: 흰공에서 나온 선이 어느 공으로 가는지 봄
  const ratio=(A,B)=>{const[a,b]=onLine(A,B);return b?a/b:0};
  const bL0=(BC[0]+BC[1]+BC[2])/3,ballAt=(c,p)=>{const[cx,cy]=toI(p),rr=Math.max(4,bw*.035);let n=0,hi=0;for(let y=Math.round(cy-rr);y<=cy+rr;y++)for(let x=Math.round(cx-rr);x<=cx+rr;x++){if(x<0||y<0||x>=w||y>=h||Math.hypot(x-cx,y-cy)>rr)continue;const i=(y*w+x)*4,r=d[i],g2=d[i+1],b=d[i+2];
-   if(c==='y'&&isY(r,g2,b))n++;else if(c==='r'&&isR(r,g2,b))n++;else if(c==='w'){const[,sa]=hsv(r,g2,b);if((r+g2+b)/3>Math.min(250,bL0+10)&&sa<.3&&!LC(r,g2,b))hi++}}return c==='w'?hi>=1:n>=3};
+   if(c==='y'&&isY(r,g2,b))n++;else if(c==='r'&&isR(r,g2,b))n++;else if(c==='w'){const[,sa]=hsv(r,g2,b);if((r+g2+b)/3>Math.min(250,bL0+10)&&sa<.3&&!LC(r,g2,b))hi++;else if(isW(r,g2,b)&&r>=g2-6&&r>=b-6&&!LC(r,g2,b))n++}}return c==='w'?hi>=1||n>=4:n>=3};
  const verifyAlt=A2=>{const o=A2.o,P=A2.P,it=[];for(const c of'wyr')it.push([NM[c]+' 자리에 '+NM[c]+'이 있음',ballAt(c,P[c])]);
   it.push(['쿠션 3번 이상',A2.sr.bestH.length>=3||hits.length<3]);it.push(['경로선 일치 60% 이상',A2.sr.bs>=.6]);it.push([`수구(${NM[o[0]]})→1적구(${NM[o[1]]}) 선이 있음`,ratio(toI(P[o[0]]),toI(P[o[1]]))>=.4]);
+  // 1적구를 맞힌 뒤 수구는 1적구 자리에서 첫 쿠션으로 감 → 그 선이 캡처에 있어야 함 (없으면 수구·1적구가 뒤바뀐 것)
+  {const H0=A2.sr.bestH[0];if(H0){const F1=toI(P[o[1]]),HI=toI(H0);let ok=false;for(let q=-1;q<16&&!ok;q++){const S0=q<0?F1:[F1[0]+Math.cos(q/16*Math.PI*2)*rb,F1[1]+Math.sin(q/16*Math.PI*2)*rb];const[a,b]=onLine(S0,HI);ok=b<5||a/b>=.5}it.push([`1적구(${NM[o[1]]})→첫 쿠션 선이 있음`,ok])}}
   return{it,ok:it.filter(q=>q[1]).length,n:it.length}};let swap=false,ordS=null,cueF=null,SR=null;
  // 공 순서를 직접 고른 경우: 수구·1적구·2적구를 그 색으로 정함
  // 후보 만들기: (흰공 후보) × (공 순서 6가지)를 모두 경로선과 견줘 점수 순으로 줄 세움. '캡처대로 …' 버튼을 다시 누르면 다음 후보를 보여 줌
  const ORDV=$('ord').value,OR6=['wyr','wry','ywr','yrw','rwy','ryw'];let alts=[];
  if(pathOnly){const o=keep.ord,P={[o[0]]:keep.W,[o[1]]:keep.Y,[o[2]]:keep.R};nY=P[o[1]];nR=P[o[2]];const sr=search();alts=(sr.top.filter(t=>t.v>=sr.top[0].v-.25&&(t.H.length>=3||hits.length<3)).length?sr.top.filter(t=>t.v>=sr.top[0].v-.25&&(t.H.length>=3||hits.length<3)):[sr.top[0]]).map(t=>({o,P,sr:{bestH:t.H,bs:t.bs,best:t.v},val:t.v}));alts.forEach(A2=>A2.chk=verifyAlt(A2))}
- else{const Ws=found.W&&WC.length?WC:[found.W||null];
+ else{
+  // 흰공을 색으로 못 찾았을 때: 노란공·빨간공으로 들어오는 경로선의 다른 끝(선이 끝나는 곳)을 흰공 후보로 넣고 공 순서 6가지를 모두 견줌
+  if(!found.W&&!(forced&&forced.W))for(const key of['Y','R']){const B=found[key];if(!B)continue;let far=null,fd=rb*2.5;
+   for(let i=0;i<N;i+=2){if(!lm[i])continue;const x=i%w,y=(i/w)|0,dy=Math.hypot(x-B.x,y-B.y);if(dy<=fd||dy>bw*1.2)continue;const[a,b]=onLine([x,y],[B.x,B.y]);if(!(b&&a/b>.6))continue;
+    const ux=(x-B.x)/dy,uy=(y-B.y)/dy;let cont=0;for(let t2=rb*.8;t2<rb*3;t2+=1){const xx=Math.round(x+ux*t2),yy=Math.round(y+uy*t2);if(xx>=0&&yy>=0&&xx<w&&yy<h&&lmD[yy*w+xx])cont++}if(cont<rb*.6){fd=dy;far=[x+ux*bw*.012,y+uy*bw*.012]}}
+   if(far&&!WC.some(q=>Math.hypot(q.x-far[0],q.y-far[1])<rb*1.2))WC.push({x:far[0],y:far[1],n:Aexp,round:true,wc:0,m:1,ms:[1],le:1})}
+  const Ws=WC.length?WC:[found.W||null];
   Ws.forEach((Wc,rank)=>{const P={w:Wc?toM(Wc.x,Wc.y):colPos('w'),y:nY0,r:nR0};for(const o of(ORDV==='auto'?(Wc?OR6:['wyr','wry']):[ORDV])){nY=P[o[1]];nR=P[o[2]];const sr=search();
    // 수구→1적구 사이에 선이 있으면 더 믿음. 흰공 수구가 흔해서 조금 더 줌. 흰공 후보 순위가 낮으면 조금 뺌
    const val=sr.best+(Wc||o[0]!=='w'?.35*ratio(toI(P[o[0]]),toI(P[o[1]])):0)+(o[0]==='w'?.06:0)-.08*rank-(hits.length>=3?.25*(3-Math.min(3,sr.bestH.length)):0);alts.push({o,P,Wc,sr,val})}});
