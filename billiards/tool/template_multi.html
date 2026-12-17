@@ -18,6 +18,8 @@ main{max-width:1240px;margin:auto;padding:12px 16px 30px;display:grid;grid-templ
 .stage{display:flex;flex-direction:column;align-items:center}
 #cv{width:100%;max-width:520px;height:auto;display:block;border-radius:12px;touch-action:none;background:#0e3a2f}
 #cv.edit{cursor:grab;outline:3px dashed var(--yel);outline-offset:3px}
+#pick.hot{background:#f59e0b;color:#1b1200;border-color:#f59e0b;font-weight:800}#pick.on{background:#fff;color:#000}
+#src.pick{cursor:crosshair}
 .ctl button.hot{background:#f59e0b;color:#1b1200;border-color:#f59e0b;font-weight:800}
 .ctl{width:100%;max-width:520px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
 button,select,input[type=text]{font:inherit;font-size:16px;min-height:44px;border-radius:10px;border:1px solid var(--line);background:#ffffff14;color:var(--ink);padding:0 14px}
@@ -90,6 +92,7 @@ label.btnl input{position:absolute;width:1px;height:1px;opacity:0}label.btnl:foc
 <button id="pedit" aria-pressed="false">경로 고치기</button>
 <button id="pshow" aria-pressed="false">경로 표시</button>
 <button id="pfit" class="hot">캡처대로 경로 맞추기</button>
+<button id="pick2" class="hot">공 찍어 맞추기</button>
 </div>
 <div class="ctl">
 <button id="addH">쿠션점 추가</button>
@@ -103,7 +106,7 @@ label.btnl input{position:absolute;width:1px;height:1px;opacity:0}label.btnl:foc
 <select id="recMode" aria-label="동영상 저장 범위"><option value="all">동영상: 목록 전체</option><option value="one">동영상: 지금 배치만</option></select>
 </div>
 <div id="nums" class="nums" aria-label="번호로 바로 재생"></div>
-<p class="help" id="editHelp"><b>경로가 그림과 다르면</b> ‘캡처대로 경로 맞추기’를 누르세요. 그래도 다르면 ‘경로 고치기’를 누르고, 겹쳐 보이는 캡처의 주황 번호 원 위로 쿠션점을 끌어 맞추세요(빈 쿠션 쪽을 누르면 점 추가, 점을 두 번 누르면 삭제). ‘경로 표시’는 캡처처럼 경로선과 번호를 늘 보여 줍니다. 배치 고치기를 누르면 먼저 캡처 그림대로 공·쿠션점을 다시 놓고, 그다음 공과 쿠션점(주황 원)을 끌어서 옮길 수 있습니다. 쿠션점은 가까운 쿠션에 자동으로 붙습니다.</p>
+<p class="help" id="editHelp"><b>공 자리가 그림과 다르면</b> ‘공 찍어 맞추기’를 누르고 오른쪽 캡처 그림에서 흰공 → 노란공 → 빨간공 순서로 한 번씩 누르세요. 찍은 자리로 공을 놓고 경로를 다시 찾습니다. <b>경로가 그림과 다르면</b> ‘캡처대로 경로 맞추기’를 누르세요. 그래도 다르면 ‘경로 고치기’를 누르고, 겹쳐 보이는 캡처의 주황 번호 원 위로 쿠션점을 끌어 맞추세요(빈 쿠션 쪽을 누르면 점 추가, 점을 두 번 누르면 삭제). ‘경로 표시’는 캡처처럼 경로선과 번호를 늘 보여 줍니다. 배치 고치기를 누르면 먼저 캡처 그림대로 공·쿠션점을 다시 놓고, 그다음 공과 쿠션점(주황 원)을 끌어서 옮길 수 있습니다. 쿠션점은 가까운 쿠션에 자동으로 붙습니다.</p>
 </section>
 <aside>
 <div class="box">
@@ -115,6 +118,7 @@ label.btnl input{position:absolute;width:1px;height:1px;opacity:0}label.btnl:foc
 <p class="msg" id="prog"></p>
 <canvas id="src" width="380" height="380" hidden aria-label="넣은 그림과 인식 결과"></canvas>
 <div class="field"><span>경로선 색</span><select id="lc"><option value="red">빨강·주황</option><option value="black">검정</option><option value="blue">파랑</option><option value="white">흰색</option></select></div>
+<div class="row"><button id="pick" class="hot" disabled>공 찍어 맞추기 (흰→노→빨)</button></div>
 <div class="row"><button id="detect" disabled>다시 인식</button><button id="rot" disabled>그림 90° 돌리기</button></div>
 <p class="msg" id="msg">가로 그림은 자동으로 세로로 돌립니다. 하늘색 네모(당구대 바닥)의 모서리를 끌어 맞추면 다시 인식합니다.</p>
 </div>
@@ -363,7 +367,7 @@ function select(i){if(!ITEMS[i])return;if(CUR!==i)saveCur();CUR=i;const it=ITEMS
 $('file').onchange=e=>{const fl=[...e.target.files];e.target.value='';addFiles(fl)};
 $('dir').onchange=e=>{const fl=[...e.target.files];e.target.value='';addFiles(fl,true,true)};
 $('order').onchange=()=>{if(ITEMS.length<2)return;const cur=ITEMS[CUR];saveCur();if($('order').value==='name')ITEMS.sort((a,b)=>nat(a.name,b.name));else ITEMS.sort((a,b)=>a.seq-b.seq);CUR=ITEMS.indexOf(cur);renderList()};
-$('clear').onclick=()=>{pause();clearTimeout(chainT);ITEMS.forEach(it=>URL.revokeObjectURL(it.url));ITEMS=[];CUR=-1;S=JSON.parse(JSON.stringify(DEF));IMG=null;WK=null;sc.hidden=true;$('detect').disabled=$('rot').disabled=true;$('title').value='';$('prog').textContent='';renderList();t=0;recompute()};
+$('clear').onclick=()=>{pause();clearTimeout(chainT);ITEMS.forEach(it=>URL.revokeObjectURL(it.url));ITEMS=[];CUR=-1;S=JSON.parse(JSON.stringify(DEF));IMG=null;WK=null;sc.hidden=true;$('detect').disabled=$('rot').disabled=$('pick').disabled=true;$('title').value='';$('prog').textContent='';renderList();t=0;recompute()};
 $('prev').onclick=()=>{if(CUR>0){pause();clearTimeout(chainT);select(CUR-1);t=0;draw()}};
 $('next').onclick=()=>{if(CUR<ITEMS.length-1){pause();clearTimeout(chainT);select(CUR+1);t=0;draw()}};
 const dz=$('drop');['dragenter','dragover'].forEach(k=>dz.addEventListener(k,e=>{e.preventDefault();dz.classList.add('over')}));['dragleave','drop'].forEach(k=>dz.addEventListener(k,e=>{e.preventDefault();dz.classList.remove('over')}));
@@ -377,7 +381,7 @@ function prepare(auto,doDet=true){const sw=IMG.naturalWidth,sh=IMG.naturalHeight
  const c=document.createElement('canvas');c.width=r?h:w;c.height=r?w:h;const x=c.getContext('2d',{willReadFrequently:true});x.translate(c.width/2,c.height/2);x.rotate(ROT*Math.PI/180);x.drawImage(IMG,-w/2,-h/2,w,h);
  WK={c,w:c.width,h:c.height,d:x.getImageData(0,0,c.width,c.height).data};BED=autoBed();
  if(auto&&BED[2]-BED[0]>BED[3]-BED[1]){ROT=90;return prepare(false,doDet)}
- $('detect').disabled=false;$('rot').disabled=false;sc.hidden=false;if(doDet)detect()}
+ $('detect').disabled=false;$('rot').disabled=false;$('pick').disabled=false;sc.hidden=false;if(doDet)detect()}
 function autoBed(){const{w,h,d}=WK,px=(x,y)=>{const i=(y*w+x)*4;return[d[i],d[i+1],d[i+2]]};
  const rs=[],gs=[],bs=[];for(let y=Math.floor(h*.35);y<h*.65;y+=3)for(let x=Math.floor(w*.35);x<w*.65;x+=3){const p=px(x,y);rs.push(p[0]);gs.push(p[1]);bs.push(p[2])}
  const med=a=>a.sort((p,q)=>p-q)[a.length>>1],C=[med(rs),med(gs),med(bs)],sim=(x,y)=>{const p=px(x,y);return Math.abs(p[0]-C[0])+Math.abs(p[1]-C[1])+Math.abs(p[2]-C[2])<60};
@@ -390,7 +394,7 @@ function morph(m,w,h,k,erode){const o=new Uint8Array(w*h),t2=new Uint8Array(w*h)
  for(let x=0;x<w;x++){let c=0;for(let y=-k;y<h+k;y++){if(y+k<h&&y+k>=0)c+=t2[(y+k)*w+x];const yo=y-k-1;if(yo>=0)c-=t2[yo*w+x];if(y>=0&&y<h){const n=Math.min(h-1,y+k)-Math.max(0,y-k)+1;o[y*w+x]=erode?(c>=n?1:0):(c>0?1:0)}}}return o}
 function blobs(m,w,h){const lab=new Int32Array(w*h),out=[];let id=0;const st=new Int32Array(w*h);
  for(let i=0;i<w*h;i++){if(!m[i]||lab[i])continue;id++;let sp=0,n=0,sx=0,sy=0,a=1e9,b=-1,c=1e9,e=-1;st[sp++]=i;lab[i]=id;while(sp){const j=st[--sp],x=j%w,y=(j/w)|0;n++;sx+=x;sy+=y;if(x<a)a=x;if(x>b)b=x;if(y<c)c=y;if(y>e)e=y;for(const q of[j-1,j+1,j-w,j+w]){if(q<0||q>=w*h||lab[q]||!m[q])continue;if((q==j-1&&x==0)||(q==j+1&&x==w-1))continue;lab[q]=id;st[sp++]=q}}const bw2=b-a+1,bh2=e-c+1,fill=n/(bw2*bh2),asp=bw2/bh2;out.push({n,x:sx/n,y:sy/n,round:fill>.55&&fill<.97&&asp>.6&&asp<1.65})}return out}
-function detect(pathOnly){if(!WK)return;const keep=pathOnly?{W:S.W,Y:S.Y,R:S.R,swap:S.swap}:null;const{w,h,d}=WK,[x0,y0,x1,y1]=BED,bw=x1-x0,bh=y1-y0,N=w*h;
+function detect(pathOnly,forced){if(!WK)return;const keep=pathOnly?{W:S.W,Y:S.Y,R:S.R,swap:S.swap}:null;const{w,h,d}=WK,[x0,y0,x1,y1]=BED,bw=x1-x0,bh=y1-y0,N=w*h;
  const hue=(i,f)=>f(d[i],d[i+1],d[i+2]);
  const BC=bedColor(),notBed=(r,g2,b)=>Math.abs(r-BC[0])+Math.abs(g2-BC[1])+Math.abs(b-BC[2])>60;
  const hsv=(r,g2,b)=>{const M=Math.max(r,g2,b),m=Math.min(r,g2,b),c=M-m;let hh=0;if(c){hh=M==r?((g2-b)/c+6)%6:M==g2?(b-r)/c+2:(r-g2)/c+4}return[hh*60,M?c/M:0,M/255]};
@@ -402,6 +406,10 @@ function detect(pathOnly){if(!WK)return;const keep=pathOnly?{W:S.W,Y:S.Y,R:S.R,s
   let bl=[];for(const kk of key==='W'?[k,1,0]:[k]){if(kk!==k&&kk===1&&k===1)continue;bl=blobs(kk?morph(m,w,h,kk,true):m,w,h).filter(b=>b.n>=2&&(kk===k||b.round&&b.n>Aexp*(kk?.12:.25)&&b.n<Aexp*3));
    if(bl.length){if(kk===k)bl.sort((a,b)=>(b.round?2:1)*b.n-(a.round?2:1)*a.n);else{const fit=b=>Math.min(b.n,Aexp)/Math.max(b.n,Aexp);bl.sort((a,b)=>fit(b)-fit(a))}break}}
   if(bl.length)found[key]=bl[0]}
+ // 손으로 찍은 공 자리 (공 찍어 맞추기): 찍은 곳 둘레의 같은 색 점 가운데로 살짝 다듬음
+ if(forced)for(const[key,f]of[['W',isW],['Y',isY],['R',isR]]){const q=forced[key];if(!q)continue;const rr=Math.max(4,bw*.035);let sx=0,sy=0,n=0;
+  for(let y=Math.round(q[1]-rr);y<=q[1]+rr;y++)for(let x=Math.round(q[0]-rr);x<=q[0]+rr;x++){if(x<0||y<0||x>=w||y>=h||Math.hypot(x-q[0],y-q[1])>rr)continue;if(hue((y*w+x)*4,f)){sx+=x;sy+=y;n++}}
+  found[key]=n>=4?{x:sx/n,y:sy/n,n,round:true}:{x:q[0],y:q[1],n:1,round:true}}
  // 공 반지름 추정
  const rb=Math.max(4,bw*.045);
  // 경로선
@@ -462,7 +470,16 @@ function drawSrc(){const{c,w,h}=WK,k=sc.width/w;sc.height=Math.round(h*k);sg.dra
  if(DET){for(const[kk,col]of[['W','#fff'],['Y','#ffd400'],['R','#ff3030']]){const b=DET.found[kk];if(b){sg.strokeStyle=col;sg.lineWidth=2.5;sg.beginPath();sg.arc(b.x*k,b.y*k,10,0,7);sg.stroke()}}
   DET.hits.forEach((hh,i)=>{const x=x0+hh[0]/4*(x1-x0),y=y0+hh[1]/8*(y1-y0);sg.fillStyle='#f59e0b';sg.beginPath();sg.arc(x,y,8,0,7);sg.fill();sg.fillStyle='#000';sg.font='bold 11px sans-serif';sg.textAlign='center';sg.textBaseline='middle';sg.fillText(i+1,x,y+.5)})}}
 const sPos=e=>{const r=sc.getBoundingClientRect();return[(e.clientX-r.left)/r.width*WK.w,(e.clientY-r.top)/r.height*WK.h]};
-sc.addEventListener('pointerdown',e=>{if(!WK)return;const[x,y]=sPos(e),cs=[[0,1],[2,3],[2,1],[0,3]];let bd=WK.w*.06;bedDrag=null;cs.forEach(([a,b])=>{const d=Math.hypot(BED[a]-x,BED[b]-y);if(d<bd){bd=d;bedDrag=[a,b]}});if(bedDrag)sc.setPointerCapture(e.pointerId)});
+let PICK=null;const PN=[['W','흰공(백색공)'],['Y','노란공(황색공)'],['R','빨간공(적색공)']];
+const pickMsg=()=>setMsg(`<b>공 찍어 맞추기:</b> 오른쪽 캡처 그림에서 <b>${PN[PICK.length][1]}</b>을 누르세요. (${PICK.length+1}/3)`);
+$('pick2').onclick=()=>$('pick').click();
+$('pick').onclick=()=>{if(!WK)return;if(PICK){PICK=null;$('pick').classList.remove('on');sc.classList.remove('pick');setMsg('공 찍어 맞추기를 그만뒀습니다.');drawSrc();return}
+ pause();if(editing)setEdit(false);PICK=[];$('pick').classList.add('on');sc.classList.add('pick');sc.scrollIntoView({block:'nearest'});pickMsg()};
+sc.addEventListener('pointerdown',e=>{if(!WK)return;
+ if(PICK){const q=sPos(e);PICK.push(q);const k=sc.width/WK.w;sg.strokeStyle=['#fff','#ffd400','#ff3030'][PICK.length-1];sg.lineWidth=3;sg.beginPath();sg.arc(q[0]*k,q[1]*k,9,0,7);sg.stroke();
+  if(PICK.length<3){pickMsg();return}
+  const f={W:PICK[0],Y:PICK[1],R:PICK[2]};PICK=null;$('pick').classList.remove('on');sc.classList.remove('pick');detect(false,f);
+  setMsg('<b>찍은 자리로 흰공·노란공·빨간공을 놓고 경로를 다시 찾았습니다.</b> '+$('msg').innerHTML);return}const[x,y]=sPos(e),cs=[[0,1],[2,3],[2,1],[0,3]];let bd=WK.w*.06;bedDrag=null;cs.forEach(([a,b])=>{const d=Math.hypot(BED[a]-x,BED[b]-y);if(d<bd){bd=d;bedDrag=[a,b]}});if(bedDrag)sc.setPointerCapture(e.pointerId)});
 sc.addEventListener('pointermove',e=>{if(!bedDrag)return;const[x,y]=sPos(e);BED[bedDrag[0]]=cl(x,0,WK.w);BED[bedDrag[1]]=cl(y,0,WK.h);DET=null;drawSrc()});
 sc.addEventListener('pointerup',()=>{if(bedDrag){bedDrag=null;if(BED[0]>BED[2])[BED[0],BED[2]]=[BED[2],BED[0]];if(BED[1]>BED[3])[BED[1],BED[3]]=[BED[3],BED[1]];detect()}});
 // ── 시작
