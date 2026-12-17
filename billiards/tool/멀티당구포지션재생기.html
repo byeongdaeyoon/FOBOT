@@ -135,7 +135,8 @@ details.tips{margin-top:8px;color:var(--mut)}details.tips summary{cursor:pointer
 <div class="box a-cap">
 <h2>캡처 그림 · 인식</h2>
 <canvas id="src" width="380" height="380" hidden aria-label="넣은 그림과 인식 결과"></canvas>
-<div class="field"><span>경로선 색</span><select id="lc"><option value="red">빨강·주황</option><option value="black">검정</option><option value="blue">파랑</option><option value="white">흰색</option></select></div>
+<div class="field"><span>공 순서</span><select id="ord" aria-describedby="ordHelp"><option value="auto">자동 (그림의 선을 보고 판단)</option><option value="wyr">백색 → 황색 → 적색</option><option value="wry">백색 → 적색 → 황색</option><option value="ywr">황색 → 백색 → 적색</option><option value="yrw">황색 → 적색 → 백색</option><option value="rwy">적색 → 백색 → 황색</option><option value="ryw">적색 → 황색 → 백색</option></select></div>
+<p class="help" id="ordHelp" style="margin-top:0">수구 → 1적구 → 2적구 순서입니다. 경로선 색은 자동으로 찾습니다.</p>
 <div class="row"><button id="pick" class="hot" disabled>공 찍어 맞추기 (흰→노→빨)</button></div>
 <div class="row"><button id="detect" disabled>다시 인식</button><button id="rot" disabled>그림 90° 돌리기</button></div>
 <p class="msg" id="msg">가로 그림은 자동으로 세로로 돌립니다. 하늘색 네모(당구대 바닥)의 모서리를 끌어 맞추면 다시 인식합니다.</p>
@@ -217,8 +218,8 @@ const M0={w:mul(rot([1,0,0],.55),rot([0,1,0],.4)),y:mul(rot([1,0,0],-.5),rot([0,
 // ── 계산 결과
 // 큐 스트로크: 3·2·1 세며 세 번 앞뒤로 빈 스트로크(하나·둘·셋), 0에서 빠르게 내질러 발사
 const STK=t=>Math.max(0,Math.min(2,Math.floor((t-200)/1000)));
-const cueOff=t=>{if(t<200)return 0;if(t<PRE){const k=STK(t),u=(t-200-k*1000)/1000;if(k<2)return 70*(1-Math.cos(2*Math.PI*u))/2;return u<.6?95*(1-Math.cos(Math.PI*u/.6))/2:95}
- if(t<T0){const q=(t-PRE)/(T0-PRE);return 95-103*q*q}return -8-34*Math.min(1,(t-T0)/160)};
+const cueOff=t=>{if(t<200)return 0;if(t<PRE){const k=STK(t),u=(t-200-k*1000)/1000;if(k<2)return 100*(1-Math.cos(2*Math.PI*u))/2;return u<.6?135*(1-Math.cos(Math.PI*u/.6))/2:135}
+ if(t<T0){const q=(t-PRE)/(T0-PRE);return 135-143*q*q}return -8-34*Math.min(1,(t-T0)/160)};
 let GEO=null,SIM=null,PRE=3200,T0=PRE+120,END=6000;
 const NUM='①②③④⑤⑥⑦⑧⑨';
 const edgeName=h=>h[0]<=.01?'왼쪽 장':h[0]>=3.99?'오른쪽 장':h[1]<=.01?'위 단':'아래 단';
@@ -266,13 +267,14 @@ function recompute(){build();const base=12.5*+$('pow').value;let V=base,r=simula
  SIM.SND=SIM.snd.filter(e=>e.k!=='cushion'||e.g>=.08).filter((e,i,A)=>!A.slice(0,i).some(o=>Math.abs(o.t-e.t)<.06));
  END=T0+SIM.dur*1000;showInfo();t=Math.min(t,END);draw()}
 function showInfo(){const tx=tipText(S.tip);$('tipTxt').textContent=tx;
- const items=[[GEO.kind,'공략'],[frac8(GEO.n8),'두께(8분의)'],[GEO.order,'쿠션 순서'],[tx,'당점'],[(SIM.ev[SIM.ev.length-1]||0).toFixed(1)+'초',(S.swap?'노란공':'빨간공')+'까지'],[(SIM.V0).toFixed(1)+'칸/초',SIM.V0>12.5*+$('pow').value+.01?'힘(모자라 올림)':'수구 첫 속도']];
+ const items=[[GEO.kind,'공략'],[frac8(GEO.n8),'두께(8분의)'],[GEO.order,'쿠션 순서'],[tx,'당점'],[(SIM.ev[SIM.ev.length-1]||0).toFixed(1)+'초',NM[ORD()[2]]+'까지'],[(SIM.V0).toFixed(1)+'칸/초',SIM.V0>12.5*+$('pow').value+.01?'힘(모자라 올림)':'수구 첫 속도']];
  $('info').innerHTML=items.map(([a,b])=>`<div><b></b><small></small></div>`).join('');[...$('info').children].forEach((e,i)=>{e.children[0].textContent=items[i][0];e.children[1].textContent=items[i][1]});
  $('steps').innerHTML='';stepTexts().forEach(s=>{const li=document.createElement('li');li.textContent=s;$('steps').append(li)})}
-const stepTexts=()=>['큐 스트로크 · '+tipText(S.tip),`${S.swap?'빨간공':'노란공'} ${frac8(GEO.n8)} 두께 · ${GEO.face} 면`,...S.H.map((h,i)=>`${i+1}쿠션 ${edgeName(h)}쿠션`),(S.swap?'노란공':'빨간공')+' 득점'];
+const NM={w:'흰공',y:'노란공',r:'빨간공'},CLR={w:'#fff',y:'#f7c51c',r:'#ff4d4d'},ORD=()=>S.ord||(S.swap?'wry':'wyr'),colPos=(c)=>[S.W,S.Y,S.R][ORD().indexOf(c)];
+const stepTexts=()=>['큐 스트로크 · '+tipText(S.tip),`${NM[ORD()[1]]} ${frac8(GEO.n8)} 두께 · ${GEO.face} 면`,...S.H.map((h,i)=>`${i+1}쿠션 ${edgeName(h)}쿠션`),NM[ORD()[2]]+' 득점'];
 // ── 그리기
 let t=0,run=false,last=0,spd=1,editing=false,PSHOW=false,adding=false,drag=null;
-function ballDraw(p,M,k){const[x,y]=PX(p);const kc=S.swap&&k!=='w'?(k==='y'?'r':'y'):k;let[b,dc,dr]=BALL[kc];if($('capCol').checked&&S.C&&S.C[kc])b=S.C[kc];g.save();g.translate(x,y);g.shadowColor='rgba(0,0,0,.45)';g.shadowBlur=6;g.shadowOffsetX=2;g.shadowOffsetY=3;g.fillStyle=b;g.beginPath();g.arc(0,0,RP,0,7);g.fill();g.shadowColor='transparent';
+function ballDraw(p,M,k){const[x,y]=PX(p);const kc=ORD()['wyr'.indexOf(k)];let[b,dc,dr]=BALL[kc];if($('capCol').checked&&S.C&&S.C[kc])b=S.C[kc];g.save();g.translate(x,y);g.shadowColor='rgba(0,0,0,.45)';g.shadowBlur=6;g.shadowOffsetX=2;g.shadowOffsetY=3;g.fillStyle=b;g.beginPath();g.arc(0,0,RP,0,7);g.fill();g.shadowColor='transparent';
  g.fillStyle=dc;for(const d of DOTS){const X=M[0][0]*d[0]+M[0][1]*d[1]+M[0][2]*d[2],Y=M[1][0]*d[0]+M[1][1]*d[1]+M[1][2]*d[2],Z=M[2][0]*d[0]+M[2][1]*d[1]+M[2][2]*d[2];
   if(Z>.02){g.beginPath();g.ellipse(X*RP,Y*RP,dr*RP*Z,dr*RP,Math.atan2(Y,X),0,7);g.fill()}}
  const gr=g.createRadialGradient(-RP*.3,-RP*.4,1,0,0,RP);gr.addColorStop(0,'rgba(255,255,255,.75)');gr.addColorStop(.18,'rgba(255,255,255,.18)');gr.addColorStop(.6,'rgba(0,0,0,0)');gr.addColorStop(1,'rgba(0,0,0,.45)');g.fillStyle=gr;g.beginPath();g.arc(0,0,RP,0,7);g.fill();g.restore()}
@@ -312,7 +314,7 @@ function draw(){if(!GEO||!SIM)return;const P=GEO.P,seg=GEO.seg,tt=(t-T0)/1000,ev
  // 득점
  const le=ev[GEO.seg.length-1];if(le!=null&&tt>le){const a=Math.min(1,(tt-le)/.6),rp=PX(S.R);g.globalAlpha=a;g.strokeStyle='#fff';g.lineWidth=4;g.beginPath();g.arc(rp[0]-4,rp[1]-4,40,0,7);g.stroke();g.font='800 36px "Gothic A1",sans-serif';g.textAlign='center';g.fillStyle='#fff';g.fillText('득점',cl(rp[0],OX+120,OX+TW-120),rp[1]+(rp[1]>OY+1000?-62:72));g.globalAlpha=1}
  // 편집 손잡이
- if(editing){g.lineWidth=3;if(editing==='ball')for(const[p,c]of[[S.W,'#fff'],[S.Y,S.swap?'#ff4d4d':'#f7c51c'],[S.R,S.swap?'#f7c51c':'#ff4d4d']]){g.strokeStyle=c;g.setLineDash([6,5]);g.beginPath();g.arc(...PX(p),RP+10,0,7);g.stroke()}g.setLineDash([]);
+ if(editing){g.lineWidth=3;if(editing==='ball')for(const[p,c]of[[S.W,CLR[ORD()[0]]],[S.Y,CLR[ORD()[1]]],[S.R,CLR[ORD()[2]]]]){g.strokeStyle=c;g.setLineDash([6,5]);g.beginPath();g.arc(...PX(p),RP+10,0,7);g.stroke()}g.setLineDash([]);
   if(editing==='ball')S.H.forEach(h=>{g.fillStyle='rgba(245,158,11,.85)';g.beginPath();g.arc(...PX(h),14,0,7);g.fill()})}
  // 아래 자막
  const st=stepTexts();let cur=0;if(t>=T0){cur=1;for(let i=1;i<ev.length;i++)if(tt>=ev[i])cur=i+1}
@@ -339,9 +341,10 @@ let onEnd=null,chainT=null;
 function chainNext(force){if(SAVEDPLAY||SHOT)return;const n=ITEMS.length;if(n<2&&!force)return;if(!$('chain').checked&&!force)return;let nx=CUR+1;if(nx>=n){if(!$('loopAll').checked)return;nx=0}
  clearTimeout(chainT);chainT=setTimeout(()=>{select(nx);t=0;play()},1200)}
 $('play').onclick=()=>{SHOT=false;run?pause():play()};
-let SHOT=false;const setShoot=()=>{const b=$('shoot'),r=SHOT&&t>=PRE;b.textContent=r?'리셋':'치기';b.classList.toggle('reset',r)};
-$('shoot').onclick=()=>{initAudio();AC?.resume?.();if(SHOT&&t>=PRE){pause();clearTimeout(chainT);SHOT=false;t=0;draw();setShoot();return}
- if(editing)setEdit(false);clearTimeout(chainT);hush();SHOT=true;t=PRE;run=true;last=performance.now();$('play').textContent='일시정지';setShoot();requestAnimationFrame(loop)};
+let SHOT=false;const setShoot=()=>{const b=$('shoot'),r=SHOT;b.textContent=r?'리셋':'치기';b.classList.toggle('reset',r)};
+$('shoot').onclick=()=>{initAudio();AC?.resume?.();if(SHOT){pause();clearTimeout(chainT);SHOT=false;t=0;draw();setShoot();return}
+ // 치기: 하나·둘·셋 빈 스트로크(AB) 세 번 뒤 0에서 발사
+ if(editing)setEdit(false);clearTimeout(chainT);SHOT=true;t=0;say();run=true;last=performance.now();$('play').textContent='일시정지';setShoot();requestAnimationFrame(loop)};
 $('rst').onclick=()=>{t=0;draw();play()};
 $('spd').onchange=e=>spd=+e.target.value;
 $('scrub').oninput=e=>{pause();t=e.target.value/1000*END;draw()};
@@ -460,7 +463,14 @@ dz.addEventListener('drop',async e=>{const its=[...e.dataTransfer.items||[]].map
 addEventListener('paste',e=>{const fs=[...e.clipboardData?.items||[]].filter(it=>it.type.startsWith('image/')).map(it=>it.getAsFile());if(fs.length)addFiles(fs,false)});
 $('rot').onclick=()=>{ROT=(ROT+90)%360;prepare(false);saveCur();refreshSum()};
 $('detect').onclick=()=>detect();
-$('lc').onchange=()=>IMG&&detect();
+$('ord').onchange=()=>{const v=$('ord').value;if(WK&&!SAVEDPLAY){detect();return}if(v==='auto')return;
+ const P={w:colPos('w'),y:colPos('y'),r:colPos('r')},o=ORD();S.W=P[v[0]];S.Y=P[v[1]];S.R=P[v[2]];if(v[1]===o[2]&&v[2]===o[1])S.H.reverse();S.ord=v;delete S.swap;t=0;recompute();refreshSum?.();setMsg(`공 순서를 ${v.split('').map(c=>NM[c]).join(' → ')}로 바꿨습니다.`)};
+let LCK='red';const LCN={red:'빨강·주황',black:'검정',blue:'파랑',white:'흰색'};
+function detect(pathOnly,forced){if(!WK)return;let best=null;
+ // 빨강을 먼저 보고, 빨강이 약할 때만 다른 색 중 또렷한 선(바닥의 5% 이하, 일치 75% 이상)을 고름
+ const ok=()=>DET&&DET.hits.length&&DET.score>=.6&&DET.lf<=.05;detect1(pathOnly,forced,'red',true);best={k:'red',sc:ok()?9:(DET?DET.score:0)};
+ if(best.sc<9)for(const k of['black','blue','white']){detect1(pathOnly,forced,k,true);if(DET&&DET.hits.length&&DET.score>=.75&&DET.lf<=.05&&DET.score>best.sc)best={k,sc:DET.score}}
+ LCK=best.k;detect1(pathOnly,forced,best.k,false)}
 function prepare(auto,doDet=true){const sw=IMG.naturalWidth,sh=IMG.naturalHeight,k=Math.min(1,700/Math.max(sw,sh)),w=Math.round(sw*k),h=Math.round(sh*k),r=ROT%180!=0;
  const c=document.createElement('canvas');c.width=r?h:w;c.height=r?w:h;const x=c.getContext('2d',{willReadFrequently:true});x.translate(c.width/2,c.height/2);x.rotate(ROT*Math.PI/180);x.drawImage(IMG,-w/2,-h/2,w,h);
  WK={c,w:c.width,h:c.height,d:x.getImageData(0,0,c.width,c.height).data};BED=autoBed();
@@ -478,12 +488,12 @@ function morph(m,w,h,k,erode){const o=new Uint8Array(w*h),t2=new Uint8Array(w*h)
  for(let x=0;x<w;x++){let c=0;for(let y=-k;y<h+k;y++){if(y+k<h&&y+k>=0)c+=t2[(y+k)*w+x];const yo=y-k-1;if(yo>=0)c-=t2[yo*w+x];if(y>=0&&y<h){const n=Math.min(h-1,y+k)-Math.max(0,y-k)+1;o[y*w+x]=erode?(c>=n?1:0):(c>0?1:0)}}}return o}
 function blobs(m,w,h){const lab=new Int32Array(w*h),out=[];let id=0;const st=new Int32Array(w*h);
  for(let i=0;i<w*h;i++){if(!m[i]||lab[i])continue;id++;let sp=0,n=0,sx=0,sy=0,a=1e9,b=-1,c=1e9,e=-1;st[sp++]=i;lab[i]=id;while(sp){const j=st[--sp],x=j%w,y=(j/w)|0;n++;sx+=x;sy+=y;if(x<a)a=x;if(x>b)b=x;if(y<c)c=y;if(y>e)e=y;for(const q of[j-1,j+1,j-w,j+w]){if(q<0||q>=w*h||lab[q]||!m[q])continue;if((q==j-1&&x==0)||(q==j+1&&x==w-1))continue;lab[q]=id;st[sp++]=q}}const bw2=b-a+1,bh2=e-c+1,fill=n/(bw2*bh2),asp=bw2/bh2;out.push({n,x:sx/n,y:sy/n,round:fill>.55&&fill<.97&&asp>.6&&asp<1.65})}return out}
-function detect(pathOnly,forced){if(!WK)return;if(SAVEDPLAY){SAVEDPLAY=null;markSaved();const it=ITEMS[CUR];if(it){S=it.S;$('title').value=it.title;$('kind').value=it.kind}}const keep=pathOnly?{W:S.W,Y:S.Y,R:S.R,swap:S.swap}:null;const{w,h,d}=WK,[x0,y0,x1,y1]=BED,bw=x1-x0,bh=y1-y0,N=w*h;
+function detect1(pathOnly,forced,lck,quiet){if(!WK)return;if(SAVEDPLAY){SAVEDPLAY=null;markSaved();const it=ITEMS[CUR];if(it){S=it.S;$('title').value=it.title;$('kind').value=it.kind}}const keep=pathOnly?{W:S.W,Y:S.Y,R:S.R,ord:ORD()}:null;const{w,h,d}=WK,[x0,y0,x1,y1]=BED,bw=x1-x0,bh=y1-y0,N=w*h;
  const hue=(i,f)=>f(d[i],d[i+1],d[i+2]);
  const BC=bedColor(),notBed=(r,g2,b)=>Math.abs(r-BC[0])+Math.abs(g2-BC[1])+Math.abs(b-BC[2])>60;
  const hsv=(r,g2,b)=>{const M=Math.max(r,g2,b),m=Math.min(r,g2,b),c=M-m;let hh=0;if(c){hh=M==r?((g2-b)/c+6)%6:M==g2?(b-r)/c+2:(r-g2)/c+4}return[hh*60,M?c/M:0,M/255]};
  const isW=(r,g2,b)=>{const[,sa,v]=hsv(r,g2,b);return sa<.4&&v>.62&&notBed(r,g2,b)},isY=(r,g2,b)=>{const[hh,sa,v]=hsv(r,g2,b);return hh>=28&&hh<=62&&sa>.5&&v>.55},isR=(r,g2,b)=>{const[hh,sa,v]=hsv(r,g2,b);return(hh<18||hh>340)&&sa>.6&&v>.22};
- const LC={red:(r,g2,b)=>r>140&&r-g2>60&&r-b>50,black:(r,g2,b)=>r<60&&g2<60&&b<60,blue:(r,g2,b)=>b>140&&b-r>70&&b-g2>30,white:(r,g2,b)=>r>215&&g2>215&&b>215}[$('lc').value];
+ const LC={red:(r,g2,b)=>r>140&&r-g2>60&&r-b>50,black:(r,g2,b)=>r<60&&g2<60&&b<60,blue:(r,g2,b)=>b>140&&b-r>70&&b-g2>30,white:(r,g2,b)=>r>215&&g2>215&&b>215}[lck||'red'];
  const inB=(x,y,m)=>x>=x0-m&&x<=x1+m&&y>=y0-m&&y<=y1+m;
  const k=Math.max(1,Math.round(bw*.007)),found={},Aexp=Math.PI*(bw*.024)**2;
  for(const[key,f]of[['W',isW],['Y',isY],['R',isR]]){const m=new Uint8Array(N);for(let i=0;i<N;i++){const x=i%w,y=(i/w)|0;if(inB(x,y,bw*.03)&&hue(i*4,f))m[i]=1}
@@ -498,13 +508,13 @@ function detect(pathOnly,forced){if(!WK)return;if(SAVEDPLAY){SAVEDPLAY=null;mark
  const rb=Math.max(4,bw*.045);
  // 경로선
  const lm=new Uint8Array(N);for(let i=0;i<N;i++){const x=i%w,y=(i/w)|0;if(!inB(x,y,bw*.06))continue;if(!hue(i*4,LC))continue;let near=false;for(const b of Object.values(found))if(Math.hypot(b.x-x,b.y-y)<rb*1.6){near=true;break}if(!near)lm[i]=1}
- const lmD=morph(lm,w,h,2,false);
+ const lmD=morph(lm,w,h,2,false);let lmN=0;for(let i=0;i<N;i++)lmN+=lm[i];const lf=lmN/Math.max(1,bw*bh);
  // 쿠션점 후보: 경로선이 바닥 가장자리에 닿는 곳
  const mg=bw*.035,cand=[];for(let i=0;i<N;i++){if(!lm[i])continue;const x=i%w,y=(i/w)|0,ds=[Math.abs(x-x0),Math.abs(x1-x),Math.abs(y-y0),Math.abs(y1-y)],e=Math.min(...ds);if(e<mg){let near=false;for(const b of Object.values(found))if(Math.hypot(b.x-x,b.y-y)<rb*2.4){near=true;break}if(!near)cand.push({x,y,e,k:ds.indexOf(e)})}}
  const groups=[];for(let ek=0;ek<4;ek++){const cs=cand.filter(c=>c.k==ek).sort((a,b)=>ek<2?a.y-b.y:a.x-b.x);let cur=null,lastP=-1e9;for(const c of cs){const pos=ek<2?c.y:c.x;if(!cur||pos-lastP>bw*.05){cur={best:c,n:0};groups.push(cur)}cur.n++;lastP=pos;if(c.e<cur.best.e)cur.best=c}}
  const toM=(x,y)=>[cl((x-x0)/bw*4,0,4),cl((y-y0)/bh*8,0,8)];
  const hits=groups.filter(q=>q.n>=3).map(q=>{const b=q.best,m=toM(b.x,b.y);return b.k==0?[0,m[1]]:b.k==1?[4,m[1]]:b.k==2?[m[0],0]:[m[0],8]});
- const nY0=found.Y?toM(found.Y.x,found.Y.y):(S.swap?S.R:S.Y),nR0=found.R?toM(found.R.x,found.R.y):(S.swap?S.Y:S.R);let nY=nY0,nR=nR0;
+ const nY0=found.Y?toM(found.Y.x,found.Y.y):colPos('y'),nR0=found.R?toM(found.R.x,found.R.y):colPos('r');let nY=nY0,nR=nR0;
  // 순서 정하기: 경로선과 가장 잘 겹치는 순서 (헛잡힌 쿠션점은 빼 봄)
  const toI=p=>[x0+p[0]/4*bw,y0+p[1]/8*bh];
  const onLine=(A,B)=>{let on=0,all=0;const l=Math.hypot(B[0]-A[0],B[1]-A[1]);for(let s=rb*2;s<l-rb*2;s+=2){const x=Math.round(A[0]+(B[0]-A[0])*s/l),y=Math.round(A[1]+(B[1]-A[1])*s/l);all++;if(x>=0&&y>=0&&x<w&&y<h&&lmD[y*w+x])on++}return[on,all]};
@@ -513,13 +523,15 @@ function detect(pathOnly,forced){if(!WK)return;if(SAVEDPLAY){SAVEDPLAY=null;mark
  const hs=hits.slice(0,7);
  const search=()=>{let bestH=[],bs=score([]),best=bs;for(let m=1;m<1<<hs.length;m++){const sub=hs.filter((_,i)=>m>>i&1);for(const p of perms(sub)){const sc2=score(p),v=sc2+.02*p.length;if(v>best){best=v;bs=sc2;bestH=p}}}return{bestH,bs,best}};
  // 수구가 먼저 맞히는 공(제1적구) 찾기: 흰공에서 나온 선이 어느 공으로 가는지 봄
- const ratio=(A,B)=>{const[a,b]=onLine(A,B);return b?a/b:0};let swap=false;
- if(found.W){const Wi=[found.W.x,found.W.y];swap=ratio(Wi,toI(nR0))>ratio(Wi,toI(nY0))+.15}
- let SR=(()=>{if(swap){nY=nR0;nR=nY0}return search()})();
- if(!found.W){nY=nR0;nR=nY0;const s2=search();if(s2.best>SR.best+.05){swap=true;SR=s2}else{nY=nY0;nR=nR0}}
+ const ratio=(A,B)=>{const[a,b]=onLine(A,B);return b?a/b:0};let swap=false,ordS=null,cueF=null,SR=null;
+ // 공 순서를 직접 고른 경우: 수구·1적구·2적구를 그 색으로 정함
+ const ORDV=$('ord').value;if(ORDV!=='auto'){const P={w:found.W?toM(found.W.x,found.W.y):colPos('w'),y:nY0,r:nR0};nY=P[ORDV[1]];nR=P[ORDV[2]];cueF=P[ORDV[0]];ordS=ORDV;SR=search()}
+ else{if(found.W){const Wi=[found.W.x,found.W.y];swap=ratio(Wi,toI(nR0))>ratio(Wi,toI(nY0))+.15}
+ SR=(()=>{if(swap){nY=nR0;nR=nY0}return search()})();
+ if(!found.W){nY=nR0;nR=nY0;const s2=search();if(s2.best>SR.best+.05){swap=true;SR=s2}else{nY=nY0;nR=nR0}}ordS=swap?'wry':'wyr'}
  let{bestH,bs}=SR;
  // 흰공을 못 찾으면: 노란공으로 들어오는 경로선의 끝을 흰공으로 봄
- let nW=found.W?toM(found.W.x,found.W.y):null;
+ let nW=cueF&&ordS[0]!=='w'?cueF:found.W?toM(found.W.x,found.W.y):null;
  if(!nW){const P=[nY,...bestH,nR].map(toI),Yi=toI(nY);let far=null,fd=rb*2.5;
   const dseg=(x,y,A,B)=>{const vx=B[0]-A[0],vy=B[1]-A[1],l2=vx*vx+vy*vy||1,q=cl(((x-A[0])*vx+(y-A[1])*vy)/l2,0,1);return Math.hypot(x-A[0]-vx*q,y-A[1]-vy*q)};
   for(let i=0;i<N;i+=1){if(!lm[i])continue;const x=i%w,y=(i/w)|0;let dm=1e9;for(let j=1;j<P.length;j++)dm=Math.min(dm,dseg(x,y,P[j-1],P[j]));if(dm<5)continue;const dy=Math.hypot(x-Yi[0],y-Yi[1]);if(dy>fd&&dy<bw*1.2){
@@ -545,9 +557,9 @@ function detect(pathOnly,forced){if(!WK)return;if(SAVEDPLAY){SAVEDPLAY=null;mark
   if(cs[0].length>=4){const med=a=>a.sort((p,q)=>p-q)[a.length>>1];C[kk]=hex(cs.map(med))}}
  S.C=C;
  DET={found,hits:bestH,score:bs};
- S.W=[cl(nW[0],RC,4-RC),cl(nW[1],RC,8-RC)];S.Y=[cl(nY[0],RC,4-RC),cl(nY[1],RC,8-RC)];S.R=[cl(nR[0],RC,4-RC),cl(nR[1],RC,8-RC)];S.H=bestH;S.swap=swap;if(keep)Object.assign(S,keep);
+ S.W=[cl(nW[0],RC,4-RC),cl(nW[1],RC,8-RC)];S.Y=[cl(nY[0],RC,4-RC),cl(nY[1],RC,8-RC)];S.R=[cl(nR[0],RC,4-RC),cl(nR[1],RC,8-RC)];S.H=bestH;S.ord=ordS;delete S.swap;if(keep)Object.assign(S,keep);DET.lck=lck;DET.lf=lf;if(quiet)return;
  const miss=['W','Y','R'].filter(k=>!found[k]).map(k=>({W:'흰공',Y:'노란공',R:'빨간공'})[k]);
- setMsg((weak?'<b>경로선이 또렷하지 않아 쿠션점을 넣지 않았습니다.</b> ‘쿠션점 추가’로 직접 찍어 주세요. ':'')+`인식 결과: 공 ${3-miss.length}개${miss.length?` (<b>${miss.join('·')}</b>을 못 찾아 이전 자리를 씀)`:''}${found.W?.line?' (흰공은 경로선 끝으로 추정)':''}, 쿠션점 <b>${bestH.length}개</b>${bs>=0?`, 경로선 일치 ${Math.round(bs*100)}%`:''}. 틀린 곳은 ‘배치 고치기’로 끌어서 고치세요.`);
+ setMsg((weak?'<b>경로선이 또렷하지 않아 쿠션점을 넣지 않았습니다.</b> ‘쿠션점 추가’로 직접 찍어 주세요. ':'')+`인식 결과(경로선 ${LCN[lck]} · 공 순서 ${ordS.split('').map(c=>NM[c].slice(0,1)).join('→')}): 공 ${3-miss.length}개${miss.length?` (<b>${miss.join('·')}</b>을 못 찾아 이전 자리를 씀)`:''}${found.W?.line?' (흰공은 경로선 끝으로 추정)':''}, 쿠션점 <b>${bestH.length}개</b>${bs>=0?`, 경로선 일치 ${Math.round(bs*100)}%`:''}. 틀린 곳은 ‘배치 고치기’로 끌어서 고치세요.`);
  drawSrc();t=0;recompute();saveCur();refreshSum()}
 function drawSrc(){const{c,w,h}=WK,k=sc.width/w;sc.height=Math.round(h*k);sg.drawImage(c,0,0,sc.width,sc.height);const[x0,y0,x1,y1]=BED.map(v=>v*k);
  sg.strokeStyle='#38e1ff';sg.lineWidth=2;sg.strokeRect(x0,y0,x1-x0,y1-y0);sg.fillStyle='#38e1ff';for(const[x,y]of[[x0,y0],[x1,y1],[x1,y0],[x0,y1]]){sg.beginPath();sg.arc(x,y,7,0,7);sg.fill()}
