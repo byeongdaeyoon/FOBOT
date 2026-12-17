@@ -510,6 +510,21 @@ function morph(m,w,h,k,erode){const o=new Uint8Array(w*h),t2=new Uint8Array(w*h)
  for(let x=0;x<w;x++){let c=0;for(let y=-k;y<h+k;y++){if(y+k<h&&y+k>=0)c+=t2[(y+k)*w+x];const yo=y-k-1;if(yo>=0)c-=t2[yo*w+x];if(y>=0&&y<h){const n=Math.min(h-1,y+k)-Math.max(0,y-k)+1;o[y*w+x]=erode?(c>=n?1:0):(c>0?1:0)}}}return o}
 function blobs(m,w,h){const lab=new Int32Array(w*h),out=[];let id=0;const st=new Int32Array(w*h);
  for(let i=0;i<w*h;i++){if(!m[i]||lab[i])continue;id++;let sp=0,n=0,sx=0,sy=0,a=1e9,b=-1,c=1e9,e=-1;st[sp++]=i;lab[i]=id;while(sp){const j=st[--sp],x=j%w,y=(j/w)|0;n++;sx+=x;sy+=y;if(x<a)a=x;if(x>b)b=x;if(y<c)c=y;if(y>e)e=y;for(const q of[j-1,j+1,j-w,j+w]){if(q<0||q>=w*h||lab[q]||!m[q])continue;if((q==j-1&&x==0)||(q==j+1&&x==w-1))continue;lab[q]=id;st[sp++]=q}}const bw2=b-a+1,bh2=e-c+1,fill=n/(bw2*bh2),asp=bw2/bh2;out.push({n,x:sx/n,y:sy/n,round:fill>.55&&fill<.97&&asp>.6&&asp<1.65})}return out}
+// 당점 읽기: 캡처의 당점 그림(동그라미 + 파란 점)에서 파란 점이 동그라미 가운데에서 어디 있는지 봄
+function readTip(){const{w,h,d}=WK,[x0,y0,x1,y1]=BED,bw=x1-x0,m=bw*.06;
+ const isB=i=>{const r=d[i],g2=d[i+1],b=d[i+2];return b>130&&b-r>60&&b-g2>40};
+ const bm=new Uint8Array(w*h);for(let y=0;y<h;y++)for(let x=0;x<w;x++){if(x>x0-m&&x<x1+m&&y>y0-m&&y<y1+m)continue;if(isB((y*w+x)*4))bm[y*w+x]=1}
+ const dots=blobs(bm,w,h).filter(b=>b.n>=4&&b.n<bw*bw*.01).sort((a,b)=>b.n-a.n);
+ for(const dt of dots.slice(0,3)){const R=Math.round(bw*.3),xa=Math.max(0,Math.round(dt.x-R)),xb=Math.min(w,Math.round(dt.x+R)),ya=Math.max(0,Math.round(dt.y-R)),yb=Math.min(h,Math.round(dt.y+R)),W2=xb-xa,H2=yb-ya;if(W2<10||H2<10)continue;
+  const lum=[];for(let y=ya;y<yb;y+=2)for(let x=xa;x<xb;x+=2){const i=(y*w+x)*4;lum.push(d[i]+d[i+1]+d[i+2])}lum.sort((a,b)=>a-b);const bg=lum[Math.floor(lum.length*.7)];
+  const lm=new Uint8Array(W2*H2);for(let y=ya;y<yb;y++)for(let x=xa;x<xb;x++){const i=(y*w+x)*4;const r=d[i],g2=d[i+1],b=d[i+2],L=r+g2+b;if(isB(i)||(L<bg-60&&L>110&&Math.max(r,g2,b)-Math.min(r,g2,b)<40))lm[(y-ya)*W2+x-xa]=1}
+  // 동그라미 찾기: 파란 점 둘레에서 가운데·반지름을 바꿔 가며, 둘레 48점이 회색 선 위에 가장 많이 놓이는 원(가장 큰 바깥 원)을 고름
+  const on=(x,y)=>{x=Math.round(x)-xa;y=Math.round(y)-ya;if(x<0||y<0||x>=W2||y>=H2)return 0;for(const[dx,dy]of[[0,0],[1,0],[-1,0],[0,1],[0,-1]]){const xx=x+dx,yy=y+dy;if(xx>=0&&yy>=0&&xx<W2&&yy<H2&&lm[yy*W2+xx])return 1}return 0};
+  const CS=[...Array(48)].map((_,q)=>[Math.cos(q/48*Math.PI*2),Math.sin(q/48*Math.PI*2)]);let best=null;const rMin=Math.max(6,bw*.04),rMax=bw*.22;
+  for(let cy=dt.y-rMax;cy<=dt.y+rMax;cy+=2)for(let cx=dt.x-rMax;cx<=dt.x+rMax;cx+=2){for(let r=rMax;r>=rMin;r-=1){if(Math.hypot(dt.x-cx,dt.y-cy)>r*.92)break;let n=0;for(const[c,s2]of CS)n+=on(cx+c*r,cy+s2*r);const sc=n/48;if(sc>=.8){if(!best||r>best.r+1||(Math.abs(r-best.r)<=1&&sc>best.sc))best={cx,cy,r,sc};break}}}
+  if(best){for(let cy=best.cy-2;cy<=best.cy+2;cy++)for(let cx=best.cx-2;cx<=best.cx+2;cx++)for(let r=best.r-2;r<=best.r+2;r++){let n=0;for(const[c,s2]of CS)n+=on(cx+c*r,cy+s2*r);if(n/48>best.sc+.01)best={cx,cy,r,sc:n/48}}}
+  if(best){let tx=(dt.x-best.cx)/best.r,ty=(dt.y-best.cy)/best.r;const l=Math.hypot(tx,ty),k=l>.85?.85/l:1;tx*=k;ty*=k;return{tip:[Math.abs(tx)<.08?0:+tx.toFixed(3),+ty.toFixed(3)],at:[best.cx,best.cy,best.r],dot:[dt.x,dt.y]}}}
+ return null}
 function detect1(pathOnly,forced,lck,quiet,vi){if(!WK)return;if(SAVEDPLAY){SAVEDPLAY=null;markSaved();const it=ITEMS[CUR];if(it){S=it.S;$('title').value=it.title;$('kind').value=it.kind}}const keep=pathOnly?{W:S.W,Y:S.Y,R:S.R,ord:ORD()}:null;const{w,h,d}=WK,[x0,y0,x1,y1]=BED,bw=x1-x0,bh=y1-y0,N=w*h;
  const hue=(i,f)=>f(d[i],d[i+1],d[i+2]);
  const BC=bedColor(),notBed=(r,g2,b)=>Math.abs(r-BC[0])+Math.abs(g2-BC[1])+Math.abs(b-BC[2])>60;
@@ -631,10 +646,10 @@ function detect1(pathOnly,forced,lck,quiet,vi){if(!WK)return;if(SAVEDPLAY){SAVED
  // 검수 경로 항목은 다듬은 뒤 최종 일치율로 다시 봄
  if(A&&A.chk){const it=A.chk.it.map(q=>[...q]);it[3]=['쿠션 3번 이상',bestH.length>=3||hits.length<3];it[4]=[`경로선 일치 60% 이상 (지금 ${Math.round(bs*100)}%)`,bs>=.6];A.chk={it,ok:it.filter(q=>q[1]).length,n:it.length}}
  DET={found,hits:bestH,score:bs,ai:AI,an:alts.length,wr:0,wm:A&&A.Wc?A.Wc.ms:null,chk:A&&A.chk};
- S.W=[cl(nW[0],RC,4-RC),cl(nW[1],RC,8-RC)];S.Y=[cl(nY[0],RC,4-RC),cl(nY[1],RC,8-RC)];S.R=[cl(nR[0],RC,4-RC),cl(nR[1],RC,8-RC)];S.H=bestH;S.ord=ordS;delete S.swap;if(keep)Object.assign(S,keep);DET.lck=lck;DET.lf=lf;if(quiet)return;
+ S.W=[cl(nW[0],RC,4-RC),cl(nW[1],RC,8-RC)];S.Y=[cl(nY[0],RC,4-RC),cl(nY[1],RC,8-RC)];S.R=[cl(nR[0],RC,4-RC),cl(nR[1],RC,8-RC)];S.H=bestH;S.ord=ordS;delete S.swap;if(keep)Object.assign(S,keep);if(!pathOnly){const TP=readTip();DET.tipR=TP;if(TP){S.tip=TP.tip;drawTip()}}DET.lck=lck;DET.lf=lf;if(quiet)return;
  const miss=['W','Y','R'].filter(k=>!found[k]).map(k=>({W:'흰공',Y:'노란공',R:'빨간공'})[k]);
  const CK=DET.chk,ckT=CK?(CK.ok===CK.n?'<b style="color:#4ade80">검수 통과</b>(캡처와 같음). ':`<b style="color:#f87171">검수 불일치 ${CK.ok}/${CK.n}</b>: ${CK.it.filter(q=>!q[1]).map(q=>q[0]).join(', ')} — ‘캡처대로 공 배치 맞추기’를 누르면 다른 방법으로 다시 찾습니다. `):'';
- DET.body=(weak?'<b>경로선이 또렷하지 않아 쿠션점을 넣지 않았습니다.</b> ‘쿠션점 추가’로 직접 찍어 주세요. ':'')+`인식 결과(경로선 ${LCN[lck]} · 공 순서 ${ordS.split('').map(c=>NM[c].slice(0,1)).join('→')}): 공 ${3-miss.length}개${miss.length?` (<b>${miss.join('·')}</b>을 못 찾아 이전 자리를 씀)`:''}${found.W?.line?' (흰공은 경로선 끝으로 추정)':''}, 쿠션점 <b>${bestH.length}개</b>${bs>=0?`, 경로선 일치 ${Math.round(bs*100)}%`:''}. 틀린 곳은 ‘배치 고치기’로 끌어서 고치세요.`;setMsg(ckT+DET.body);
+ DET.body=(DET.tipR?`당점: 캡처 당점 그림에서 읽음 → <b>${tipText(S.tip)}</b>. `:'당점: 캡처에서 당점 그림을 못 찾아 그대로 둠. ')+(weak?'<b>경로선이 또렷하지 않아 쿠션점을 넣지 않았습니다.</b> ‘쿠션점 추가’로 직접 찍어 주세요. ':'')+`인식 결과(경로선 ${LCN[lck]} · 공 순서 ${ordS.split('').map(c=>NM[c].slice(0,1)).join('→')}): 공 ${3-miss.length}개${miss.length?` (<b>${miss.join('·')}</b>을 못 찾아 이전 자리를 씀)`:''}${found.W?.line?' (흰공은 경로선 끝으로 추정)':''}, 쿠션점 <b>${bestH.length}개</b>${bs>=0?`, 경로선 일치 ${Math.round(bs*100)}%`:''}. 틀린 곳은 ‘배치 고치기’로 끌어서 고치세요.`;setMsg(ckT+DET.body);
  drawSrc();t=0;recompute();saveCur();refreshSum()}
 function drawSrc(){const{c,w,h}=WK,k=sc.width/w;sc.height=Math.round(h*k);sg.drawImage(c,0,0,sc.width,sc.height);const[x0,y0,x1,y1]=BED.map(v=>v*k);
  sg.strokeStyle='#38e1ff';sg.lineWidth=2;sg.strokeRect(x0,y0,x1-x0,y1-y0);sg.fillStyle='#38e1ff';for(const[x,y]of[[x0,y0],[x1,y1],[x1,y0],[x0,y1]]){sg.beginPath();sg.arc(x,y,7,0,7);sg.fill()}
@@ -643,6 +658,7 @@ function drawSrc(){const{c,w,h}=WK,k=sc.width/w;sc.height=Math.round(h*k);sg.dra
  {const P=[S.W,S.Y,...(S.H||[]),S.R].map(sI);sg.save();sg.setLineDash([5,4]);sg.strokeStyle='rgba(56,225,255,.9)';sg.lineWidth=1.6;sg.beginPath();P.forEach((q,i)=>i?sg.lineTo(q[0],q[1]):sg.moveTo(q[0],q[1]));sg.stroke();sg.restore()}
  for(const[kk,c]of MK){const[x,y]=sI(S[kk]);sg.lineWidth=3;sg.strokeStyle='#000';sg.beginPath();sg.arc(x,y,10,0,7);sg.stroke();sg.strokeStyle=CC[c];sg.lineWidth=2.2;sg.beginPath();sg.arc(x,y,10,0,7);sg.stroke();
   sg.font='bold 11px sans-serif';sg.textAlign='center';sg.textBaseline='middle';sg.lineWidth=3;sg.strokeStyle='#000';const lb=kk==='W'?'수':kk==='Y'?'1':'2';sg.strokeText(lb,x,y-17);sg.fillStyle=CC[c];sg.fillText(lb,x,y-17)}
+ if(DET&&DET.tipR){const[cx,cy,r]=DET.tipR.at;sg.strokeStyle='#38e1ff';sg.lineWidth=2;sg.beginPath();sg.arc(cx*k,cy*k,r*k+3,0,7);sg.stroke();sg.beginPath();sg.arc(DET.tipR.dot[0]*k,DET.tipR.dot[1]*k,5,0,7);sg.stroke()}
  {(S.H||[]).forEach((hh,i)=>{const[x,y]=sI(hh);sg.fillStyle='#f59e0b';sg.beginPath();sg.arc(x,y,8,0,7);sg.fill();sg.fillStyle='#000';sg.font='bold 11px sans-serif';sg.textAlign='center';sg.textBaseline='middle';sg.fillText(i+1,x,y+.5)})}}
 const sPos=e=>{const r=sc.getBoundingClientRect();return[(e.clientX-r.left)/r.width*WK.w,(e.clientY-r.top)/r.height*WK.h]};
 let PICK=null;const PN=[['W','흰공(백색공)'],['Y','노란공(황색공)'],['R','빨간공(적색공)']];
