@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>뒤돌리기 장단장 모션 인포그래픽</title>
-<meta name="claude:search" content="3구 당구 뒤돌리기 한 수를 움직이는 그림으로 풀어 본 인포그래픽입니다. 흰 수구가 파란 당구대 위에서 노란공을 1/2 두께로 맞고 오른쪽 장쿠션, 위 단쿠션, 왼쪽 장쿠션을 거쳐 빨간공에 맞는 장면이 재생됩니다. 공의 점무늬가 굴러가는 방향으로 회전하며, 재생, 속도, 시간 막대, 기준선 보기 버튼과 단계 카드, 당점·두께 그림이 함께 있습니다. 당구 레슨 해설판, 쓰리쿠션 경로도와 비슷합니다.">
+<meta name="claude:search" content="3구 당구 뒤돌리기 한 수를 움직이는 그림으로 풀어 본 인포그래픽입니다. 흰 수구가 파란 당구대 위에서 노란공을 1/2 두께로 맞고 오른쪽 장쿠션, 위 단쿠션, 왼쪽 장쿠션을 거쳐 빨간공에 맞는 장면이 재생됩니다. 오른쪽 위 당점 표시가 있고, 영상에서 잰 속도로 공의 점무늬가 굴러가는 방향으로 회전하며, 재생, 속도, 시간 막대, 기준선 보기 버튼과 단계 카드, 당점·두께 그림이 함께 있습니다. 당구 레슨 해설판, 쓰리쿠션 경로도와 비슷합니다.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Gothic+A1:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
@@ -72,6 +72,11 @@ footer{max-width:1240px;margin:auto;padding:0 16px 28px;color:var(--mut);font-si
 <polyline id="trail" fill="none" stroke="#ff2a35" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"/>
 <g id="arrows" fill="#ff2a35" stroke="#fff" stroke-width="1.2"></g>
 <circle id="vb" r="21.5" fill="none" stroke="#fff" stroke-width="2.4" stroke-dasharray="5 4"/>
+<g id="dial" stroke="#fff" fill="none" opacity=".95">
+<circle cx="528" cy="197" r="60" stroke-width="2.6"/><g stroke-width="1" opacity=".75"><circle cx="528" cy="197" r="40.0"/><circle cx="528" cy="197" r="20.0"/><line x1="537.0" y1="197.0" x2="588.0" y2="197.0"/><line x1="536.3" y1="200.4" x2="583.4" y2="220.0"/><line x1="534.4" y1="203.4" x2="570.4" y2="239.4"/><line x1="531.4" y1="205.3" x2="551.0" y2="252.4"/><line x1="528.0" y1="206.0" x2="528.0" y2="257.0"/><line x1="524.6" y1="205.3" x2="505.0" y2="252.4"/><line x1="521.6" y1="203.4" x2="485.6" y2="239.4"/><line x1="519.7" y1="200.4" x2="472.6" y2="220.0"/><line x1="519.0" y1="197.0" x2="468.0" y2="197.0"/><line x1="519.7" y1="193.6" x2="472.6" y2="174.0"/><line x1="521.6" y1="190.6" x2="485.6" y2="154.6"/><line x1="524.6" y1="188.7" x2="505.0" y2="141.6"/><line x1="528.0" y1="188.0" x2="528.0" y2="137.0"/><line x1="531.4" y1="188.7" x2="551.0" y2="141.6"/><line x1="534.4" y1="190.6" x2="570.4" y2="154.6"/><line x1="536.3" y1="193.6" x2="583.4" y2="174.0"/></g>
+<line x1="468" y1="197" x2="588" y2="197" stroke-width="1.8"/><line x1="528" y1="137" x2="528" y2="257" stroke-width="1.8"/>
+<circle cx="516.0" cy="167.0" r="8.4" fill="#5ce1d0" stroke-width="2"/>
+<text x="528" y="299" fill="#fff" stroke="none" font-size="30" font-weight="800" text-anchor="middle">당점</text></g>
 <g id="hits"></g>
 <g id="cue" opacity=".6"><rect x="-4.5" y="30" width="9" height="380" rx="4" fill="url(#gc)"/><rect x="-4.7" y="26" width="9.4" height="8" rx="3" fill="#2b6cb0"/></g>
 <g id="y" filter="url(#sh)"></g>
@@ -141,10 +146,8 @@ $('hits').innerHTML=lab.map(([x,y,t],i)=>`<g id="h${i}" opacity="0"><circle cx="
 const steps=[['큐 스트로크','상단 왼쪽 1팁, 부드럽게 밀어 치기',''],['노란공 1/2 두께','오른쪽 면을 맞고 수구는 오른쪽으로',''],['1쿠션 오른쪽 장','도착점 30, 왼쪽 회전이 각을 세움','①'],['2쿠션 위 단쿠션','왼쪽 구석 근처를 맞음','②'],['3쿠션 왼쪽 장','구석에서 바로 꺾여 대각선으로','③'],['빨간공 득점','노란공 뒤를 크게 돌아 도착','득점']];
 $('steps').innerHTML=steps.map((s,i)=>`<li data-i="${i}"><span class="n">${i+1}</span><span><strong>${s[0]}</strong><small>${s[1]}</small></span><em>${s[2]}</em></li>`).join('');
 const li=[...$('steps').children];
-const T0=900,TT=4700,END=6800;
 const vy=[Y[0]-G[0],Y[1]-G[1]].map(v=>v/(2*R));
 const ru=[RD[0]-E[0],RD[1]-E[1]].map(v=>v/(2*R));
-const ease=t=>1-(1-t)**1.7;
 const at=s=>{for(let i=0;i<seg.length;i++){const[a,l]=seg[i];if(s<=a+l||i==seg.length-1){const k=Math.min(1,(s-a)/l);return[P[i][0]+(P[i+1][0]-P[i][0])*k,P[i][1]+(P[i+1][1]-P[i][1])*k]}}};
 // 3D 회전: 공 표면 점 6개를 실제로 굴려서 그림
 const mul=(A,B)=>A.map(r=>[0,1,2].map(j=>r[0]*B[0][j]+r[1]*B[1][j]+r[2]*B[2][j]));
@@ -157,29 +160,49 @@ const set=(e,p,M)=>{const[b,dc,dr]=BALL[e.id];let h=`<circle r="${R}" fill="${b}
  for(const d of DOTS){const x=M[0][0]*d[0]+M[0][1]*d[1]+M[0][2]*d[2],y=M[1][0]*d[0]+M[1][1]*d[1]+M[1][2]*d[2],z=M[2][0]*d[0]+M[2][1]*d[1]+M[2][2]*d[2];
   if(z>0.02)h+=`<ellipse transform="translate(${(x*R).toFixed(2)},${(y*R).toFixed(2)}) rotate(${(Math.atan2(y,x)*180/Math.PI).toFixed(1)})" rx="${(dr*R*z).toFixed(2)}" ry="${(dr*R).toFixed(2)}" fill="${dc}"/>`}
  e.innerHTML=h+`<circle r="${R}" fill="url(#shade)"/>`;e.setAttribute('transform',`translate(${p[0]},${p[1]})`)};
-// 수구: 구간마다 누적 회전 + 왼쪽 회전(옆돌림)
-const segM=[M0.w];for(let i=0;i<seg.length;i++){const a=P[i],b=P[i+1];segM.push(mul(roll(b[0]-a[0],b[1]-a[1]),segM[i]))}
-const cueM=s=>{let i=0;while(i<seg.length-1&&s>seg[i][0]+seg[i][1])i++;const k=Math.max(0,Math.min(seg[i][1],s-seg[i][0]))/seg[i][1],a=P[i],b=P[i+1];
- return mul(rot([0,0,1],1.6*(1-Math.exp(-s/500))*Math.PI),mul(roll((b[0]-a[0])*k,(b[1]-a[1])*k),segM[i]))};
+// ── 영상과 같은 속도: 실제 측정값으로 굴림 (1칸=다이아몬드 1포인트)
+// 수구 출발 12.5칸/초, 마찰 감속 = 0.15칸/초² + 속도×0.07, 두께 1/2 충돌 시 수구 0.5·적구 0.87, 쿠션 반발 수직 0.62·수평 0.96
+const CELL=138,V0=12.5*CELL,DT=1/240,FR=v=>0.15*CELL+0.07*v,EN=0.62,ET=0.96;
+const BX=[GX[0]+R,GX[4]-R],BY=[GY[0]+R,GY[8]-R];
+const cushion=(din,dout)=>{let n=[dout[0]-din[0],dout[1]-din[1]];const l=Math.hypot(...n);n=[n[0]/l,n[1]/l];const vn=Math.abs(din[0]*n[0]+din[1]*n[1]);return Math.hypot(EN*vn,ET*Math.sqrt(Math.max(0,1-vn*vn)))};
+const unit=(a,b)=>{const d=[b[0]-a[0],b[1]-a[1]],l=Math.hypot(...d);return[d[0]/l,d[1]/l]};
+const SIM=(()=>{const F={w:[],y:[],r:[],s:[]},ev=[];let s=0,v=V0,i=0,Mw=M0.w,spin=2.4*Math.PI,
+ yb={p:[...Y],v:[0,0],M:M0.y,on:false},rb={p:[...RD],v:[0,0],M:M0.r,on:false},tStop=null,n=0;
+ const free=b=>{if(!b.on)return;let sp=Math.hypot(...b.v);if(sp<3){b.on=false;return}
+  const ns=Math.max(0,sp-FR(sp)*DT),k=ns/sp;b.v=[b.v[0]*k,b.v[1]*k];
+  const d=[b.v[0]*DT,b.v[1]*DT];b.p=[b.p[0]+d[0],b.p[1]+d[1]];b.M=mul(roll(d[0],d[1]),b.M);
+  for(const a of[0,1]){const B=a?BY:BX;if(b.p[a]<B[0]||b.p[a]>B[1]){b.p[a]=b.p[a]<B[0]?2*B[0]-b.p[a]:2*B[1]-b.p[a];b.v[a]*=-EN;b.v[1-a]*=ET}}};
+ while(n<60/DT){n++;
+  if(v>0){v=Math.max(0,v-FR(v)*DT);let ds=v*DT;
+   while(ds>0&&i<seg.length){const left=seg[i][0]+seg[i][1]-s,st=Math.min(ds,left),u=unit(P[i],P[i+1]);
+    s+=st;ds-=st;Mw=mul(roll(u[0]*st,u[1]*st),Mw);
+    if(st===left){ev.push(n*DT);
+     if(i==0){yb.on=true;yb.v=vy.map(c=>c*v*.866);ds*=.5;v*=.5}
+     else if(i<4){const f=cushion(u,unit(P[i+1],P[i+2]));ds*=f;v*=f}
+     else{rb.on=true;rb.v=ru.map(c=>c*v*.92);v=0;ds=0;tStop=n*DT}
+     i++}}
+   if(v===0&&tStop===null)tStop=n*DT}
+  spin*=Math.exp(-DT/1.4);Mw=mul(rot([0,0,1],spin*DT),Mw);
+  free(yb);free(rb);
+  F.w.push([at(s),Mw]);F.y.push([yb.p,yb.M]);F.r.push([rb.p,rb.M]);F.s.push(s);
+  if(tStop!==null&&n*DT>tStop+3.2)break}
+ return{F,ev,reached:i>=5,dur:n*DT}})();
+const T0=900,END=T0+SIM.dur*1000;
 const cAng=Math.atan2(G[0]-W[0],-(G[1]-W[1]))*180/Math.PI;
 let t=0,run=false,last=0,spd=1;
 function draw(){
  const off=t<300?40*t/300:t<600?40*(1-(t-300)/300):0;
  $('cue').setAttribute('transform',`translate(${W[0]},${W[1]}) rotate(${cAng}) translate(0,${t<T0?off:0})`);
  $('cue').style.opacity=t<T0+300?.6:Math.max(0,.6-(t-T0-300)/600);
- const k=t<T0?0:Math.min(1,(t-T0)/TT),s=ease(k)*L;
- set($('w'),t<T0?W:at(s),t<T0?M0.w:cueM(s));
+ const fi=t<T0?-1:Math.min(SIM.F.s.length-1,Math.floor((t-T0)/1000/DT)),s=fi<0?0:SIM.F.s[fi],tt=(t-T0)/1000;
+ if(fi<0){set($('w'),W,M0.w);set($('y'),Y,M0.y);set($('r'),RD,M0.r)}else{set($('w'),...SIM.F.w[fi]);set($('y'),...SIM.F.y[fi]);set($('r'),...SIM.F.r[fi])}
  $('trail').style.strokeDashoffset=L-s;
  for(const a of $('arrows').children)a.setAttribute('opacity',s>=+a.dataset.s?1:0);
- const sG=seg[0][1],sY=s>sG?Math.min(1,(s-sG)/(L*.35)):0,my=130*(1-(1-sY)**2);
- set($('y'),[Y[0]+vy[0]*my,Y[1]+vy[1]*my],mul(roll(vy[0]*my,vy[1]*my),M0.y));
- $('vb').setAttribute('opacity',s<sG?1:.5);
- const hr=t>T0+TT?Math.min(1,(t-T0-TT)/900):0,mr=34*(1-(1-hr)**2);
- set($('r'),[RD[0]+ru[0]*mr,RD[1]+ru[1]*mr],mul(roll(ru[0]*mr,ru[1]*mr),M0.r));
+ $('vb').setAttribute('opacity',s<seg[0][1]?1:.5);
+ const ev=SIM.ev,hr=ev[4]!=null&&tt>ev[4]?Math.min(1,(tt-ev[4])/.6):0;
  $('burst').setAttribute('opacity',hr);
- for(let i=0;i<3;i++)$('h'+i).setAttribute('opacity',s>=seg[i+1][0]+seg[i+1][1]-.5?1:0);
- const bounds=[0,seg[1][0],seg[2][0],seg[3][0],seg[4][0],L-.5];
- let cur=0;if(t>=T0){cur=1;for(let i=1;i<6;i++)if(s>=bounds[i]-.01)cur=i}
+ for(let i=0;i<3;i++)$('h'+i).setAttribute('opacity',ev[i+1]!=null&&tt>=ev[i+1]?1:0);
+ let cur=0;if(t>=T0){cur=1;for(let i=1;i<5;i++)if(ev[i]!=null&&tt>=ev[i])cur=i+1}
  li.forEach((e,i)=>{e.className=i==cur?'on':i<cur?'done':''});
  $('scrub').value=Math.round(t/END*1000);
 }
@@ -191,7 +214,7 @@ $('rst').onclick=()=>{t=0;draw();play()};
 $('spd').onchange=e=>spd=+e.target.value;
 $('sysOn').onchange=e=>$('sys').style.opacity=e.target.checked?1:0;
 $('scrub').oninput=e=>{pause();t=e.target.value/1000*END;draw()};
-li.forEach((e,i)=>e.onclick=()=>{pause();const b=[0,seg[0][1]+1,seg[2][0]+1,seg[3][0]+1,seg[4][0]+1,L];if(i==0)t=450;else{const target=b[i]/L;let lo=0,hi=1;for(let n=0;n<30;n++){const m=(lo+hi)/2;ease(m)<target?lo=m:hi=m}t=T0+hi*TT+(i==5?900:0)}draw()});
+li.forEach((e,i)=>e.onclick=()=>{pause();t=i==0?450:i==1?T0+10:T0+SIM.ev[i-1]*1000+(i==5?700:10);draw()});
 const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
 if(reduce){t=END;draw();$('play').textContent='다시 재생'}else{draw();setTimeout(play,600)}
 }
