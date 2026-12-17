@@ -78,16 +78,60 @@ label.btnl input{position:absolute;width:1px;height:1px;opacity:0}label.btnl:foc
 .series:empty::after{content:"아직 계열에 넣은 배치가 없습니다. ‘계열에 넣기’를 누르면 1번부터 번호가 붙습니다.";color:var(--mut);font-size:13px;grid-column:1/-1}
 #delSel.sure{background:var(--red);border-color:var(--red);color:#fff}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+
+/* ── 데스크톱 가로 배치 */
+header{max-width:none;padding:8px 18px 0;display:flex;align-items:baseline;gap:16px;flex-wrap:wrap}
+h1{font-size:26px;margin:0}
+header p{font-size:14px;max-width:none}
+main{max-width:none;padding:8px 14px 10px;display:grid;grid-template-columns:300px minmax(0,1fr) 340px;gap:14px;align-items:start}
+.side{display:grid;gap:10px;align-content:start}
+.stage{align-items:stretch}
+#cv{max-width:100%;width:auto;height:auto;max-height:calc(100vh - 190px);margin:0 auto}
+.ctl{max-width:none;margin-top:8px;gap:6px}
+button,select,input[type=text],label.btnl{min-height:38px;font-size:15px;padding:0 11px;border-radius:9px}
+label.chk{min-height:38px;font-size:15px}
+.ctl input[type=range]{flex:1 1 160px;width:auto}
+.ctl button.shoot{min-width:110px;font-size:17px}
+.box{padding:12px 14px}
+h2{font-size:17px;margin-bottom:8px}
+.field{margin:6px 0}
+#list{max-height:220px}
+#tipc{width:96px;height:96px}
+#info b{font-size:16px}#info small{font-size:12px}#info div{padding:6px 3px}
+#steps{font-size:14px}
+.savebox{max-width:none;margin-top:0;background:var(--bg2);border:0;border-radius:14px}
+.series{max-height:190px}
+details.tips{margin-top:10px;color:var(--mut)}details.tips summary{cursor:pointer;font-size:14px}
+.nums{margin-top:8px;max-width:none}
+@media(min-width:1101px){html,body{height:100%}main{height:calc(100vh - 46px)}.side{max-height:100%;overflow:auto;padding-right:2px}}
+@media(max-width:1600px) and (min-width:1101px){#cv{max-height:calc(100vh - 235px)}main{grid-template-columns:280px minmax(0,1fr) 320px}}
+@media(max-width:1100px){main{grid-template-columns:minmax(0,1fr)}.stage{order:-1}#cv{max-height:none;width:100%}}
 </style>
 </head>
 <body>
 <header>
 <h1>멀티 당구 포지션 재생기</h1>
-<p>캡처 그림 여러 장이나 폴더를 한 번에 넣으면, 파일 이름 순서대로 공 위치와 쿠션 경로를 읽어 한 장씩 이어서 재생합니다. 처음에는 예시 배치가 들어 있습니다.</p>
+<p>캡처 그림 여러 장이나 폴더를 넣으면 공 위치와 쿠션 경로를 읽어 재생합니다. 번호를 고르고 <b>치기</b>를 누르세요.</p>
 </header>
 <main>
+<aside class="side left">
+<div class="box">
+<h2>1. 배치도 그림 넣기 (여러 장·폴더)</h2>
+<label class="drop" id="drop"><input type="file" id="file" accept="image/*" multiple>그림 여러 장이나 폴더를 여기에 끌어다 놓거나 눌러서 고르세요<br><small>붙여넣기(Ctrl+V)는 한 장씩 뒤에 추가됩니다</small></label>
+<div class="row"><label class="btnl"><input type="file" id="dir" webkitdirectory directory multiple>폴더 고르기</label><button id="clear">목록 비우기</button></div>
+<div class="field"><span>재생 순서</span><select id="order"><option value="in">넣은 순서대로</option><option value="name">파일 이름 순서대로</option></select></div>
+<ol id="list"></ol>
+<p class="msg" id="prog"></p>
+<canvas id="src" width="380" height="380" hidden aria-label="넣은 그림과 인식 결과"></canvas>
+<div class="field"><span>경로선 색</span><select id="lc"><option value="red">빨강·주황</option><option value="black">검정</option><option value="blue">파랑</option><option value="white">흰색</option></select></div>
+<div class="row"><button id="pick" class="hot" disabled>공 찍어 맞추기 (흰→노→빨)</button></div>
+<div class="row"><button id="detect" disabled>다시 인식</button><button id="rot" disabled>그림 90° 돌리기</button></div>
+<p class="msg" id="msg">가로 그림은 자동으로 세로로 돌립니다. 하늘색 네모(당구대 바닥)의 모서리를 끌어 맞추면 다시 인식합니다.</p>
+<details class="tips"><summary>배치·경로가 그림과 다를 때</summary><p class="help" id="editHelp"><b>공 자리가 그림과 다르면</b> ‘공 찍어 맞추기’를 누르고 오른쪽 캡처 그림에서 흰공 → 노란공 → 빨간공 순서로 한 번씩 누르세요. 찍은 자리로 공을 놓고 경로를 다시 찾습니다. <b>경로가 그림과 다르면</b> ‘캡처대로 경로 맞추기’를 누르세요. 그래도 다르면 ‘경로 고치기’를 누르고, 겹쳐 보이는 캡처의 주황 번호 원 위로 쿠션점을 끌어 맞추세요(빈 쿠션 쪽을 누르면 점 추가, 점을 두 번 누르면 삭제). ‘경로 표시’는 캡처처럼 경로선과 번호를 늘 보여 줍니다. 배치 고치기를 누르면 먼저 캡처 그림대로 공·쿠션점을 다시 놓고, 그다음 공과 쿠션점(주황 원)을 끌어서 옮길 수 있습니다. 쿠션점은 가까운 쿠션에 자동으로 붙습니다.</p></details>
+</div>
+</aside>
 <section class="stage">
-<canvas id="cv" width="800" height="1460" aria-label="당구대 재생 화면"></canvas>
+<canvas id="cv" width="1320" height="884" aria-label="당구대 재생 화면"></canvas>
 <div class="ctl">
 <button class="main shoot" id="shoot">치기</button>
 <button id="play">재생</button>
@@ -104,36 +148,18 @@ label.btnl input{position:absolute;width:1px;height:1px;opacity:0}label.btnl:foc
 <button id="pshow" aria-pressed="false">경로 표시</button>
 <button id="pfit" class="hot">캡처대로 경로 맞추기</button>
 <button id="pick2" class="hot">공 찍어 맞추기</button>
-</div>
-<div class="ctl">
 <button id="addH">쿠션점 추가</button>
 <button id="delH">마지막 쿠션점 삭제</button>
-</div>
-<div class="ctl">
-<label class="chk"><input type="checkbox" id="chain" checked> 다음 배치로 이어서 재생</label>
-<label class="chk"><input type="checkbox" id="loopAll"> 끝나면 처음부터 반복</label>
+<label class="chk"><input type="checkbox" id="chain" checked> 이어서 재생</label>
+<label class="chk"><input type="checkbox" id="loopAll"> 반복</label>
 </div>
 <div id="nums" class="nums" aria-label="번호로 바로 재생"></div>
+</section>
+<aside class="side right">
 <div class="savebox"><h3>계열 (번호를 누르고 ‘치기’)</h3>
 <div class="ctl" style="margin-top:0"><button id="savePlay" class="hot">계열에 넣기</button><button id="delSel">선택 삭제</button><button id="seqPlay">순서재생</button><button id="revPlay">역순재생</button></div>
 <p class="help" id="saveWhere" style="margin:6px 0 0"></p>
 <div id="saved" class="series" role="list" aria-label="계열 목록"></div></div>
-<p class="help" id="editHelp"><b>공 자리가 그림과 다르면</b> ‘공 찍어 맞추기’를 누르고 오른쪽 캡처 그림에서 흰공 → 노란공 → 빨간공 순서로 한 번씩 누르세요. 찍은 자리로 공을 놓고 경로를 다시 찾습니다. <b>경로가 그림과 다르면</b> ‘캡처대로 경로 맞추기’를 누르세요. 그래도 다르면 ‘경로 고치기’를 누르고, 겹쳐 보이는 캡처의 주황 번호 원 위로 쿠션점을 끌어 맞추세요(빈 쿠션 쪽을 누르면 점 추가, 점을 두 번 누르면 삭제). ‘경로 표시’는 캡처처럼 경로선과 번호를 늘 보여 줍니다. 배치 고치기를 누르면 먼저 캡처 그림대로 공·쿠션점을 다시 놓고, 그다음 공과 쿠션점(주황 원)을 끌어서 옮길 수 있습니다. 쿠션점은 가까운 쿠션에 자동으로 붙습니다.</p>
-</section>
-<aside>
-<div class="box">
-<h2>1. 배치도 그림 넣기 (여러 장·폴더)</h2>
-<label class="drop" id="drop"><input type="file" id="file" accept="image/*" multiple>그림 여러 장이나 폴더를 여기에 끌어다 놓거나 눌러서 고르세요<br><small>붙여넣기(Ctrl+V)는 한 장씩 뒤에 추가됩니다</small></label>
-<div class="row"><label class="btnl"><input type="file" id="dir" webkitdirectory directory multiple>폴더 고르기</label><button id="clear">목록 비우기</button></div>
-<div class="field"><span>재생 순서</span><select id="order"><option value="in">넣은 순서대로</option><option value="name">파일 이름 순서대로</option></select></div>
-<ol id="list"></ol>
-<p class="msg" id="prog"></p>
-<canvas id="src" width="380" height="380" hidden aria-label="넣은 그림과 인식 결과"></canvas>
-<div class="field"><span>경로선 색</span><select id="lc"><option value="red">빨강·주황</option><option value="black">검정</option><option value="blue">파랑</option><option value="white">흰색</option></select></div>
-<div class="row"><button id="pick" class="hot" disabled>공 찍어 맞추기 (흰→노→빨)</button></div>
-<div class="row"><button id="detect" disabled>다시 인식</button><button id="rot" disabled>그림 90° 돌리기</button></div>
-<p class="msg" id="msg">가로 그림은 자동으로 세로로 돌립니다. 하늘색 네모(당구대 바닥)의 모서리를 끌어 맞추면 다시 인식합니다.</p>
-</div>
 <div class="box">
 <h2>2. 설정</h2>
 <div class="field"><span>제목</span><input type="text" id="title" placeholder="예: 뒤돌리기 기본 배치"></div>
@@ -160,13 +186,14 @@ const SFX_SRC={cue:'__CUE__',ball:'__BALL__',cushion:'__CUSH__'};
 const VOICE_SRC='__VOICE__';
 const cv=$('cv'),g=cv.getContext('2d');
 // ── 당구대 그림 좌표 (그림 안 격자선 위치, 줄 간격이 조금씩 다름)
-const OX=52,OY=92,GX=[76,212,348,483,621],GY=[69,215,356,496,635,771,909,1035,1156],RP=21.5,RC=.156;
+const OX=47,OY=74,TW=1226,TH=696,GX=[76,212,348,483,621],GY=[69,215,356,496,635,771,909,1035,1156],RP=21.5,RC=.156;
 const TIMG=new Image();TIMG.src=TABLE_SRC;
 const cl=(v,a,b)=>Math.max(a,Math.min(b,v));
 const mp=(a,v)=>{const i=cl(Math.floor(v),0,a.length-2);return a[i]+(a[i+1]-a[i])*(v-i)};
 const imp=(a,p)=>{let i=0;while(i<a.length-2&&p>a[i+1])i++;return i+(p-a[i])/(a[i+1]-a[i])};
-const PX=p=>[OX+mp(GX,p[0]),OY+mp(GY,p[1])];
-const MD=(x,y)=>[cl(imp(GX,x-OX),0,4),cl(imp(GY,y-OY),0,8)];
+// 가로 화면: 세로 모델(x 0~4, y 0~8)을 시계 방향 90° 돌려 그림 (뒤집지 않음)
+const PX=p=>[OX+TW-mp(GY,p[1]),OY+mp(GX,p[0])];
+const MD=(x,y)=>[cl(imp(GX,y-OY),0,4),cl(imp(GY,OX+TW-x),0,8)];
 const unit=(a,b)=>{const d=[b[0]-a[0],b[1]-a[1]],l=Math.hypot(...d)||1;return[d[0]/l,d[1]/l]};
 const dot=(a,b)=>a[0]*b[0]+a[1]*b[1];
 // ── 배치 상태 (칸 단위: 가로 0~4, 세로 0~8, 위가 0)
@@ -187,7 +214,7 @@ const cueOff=t=>{if(t<200)return 0;if(t<PRE){const k=STK(t),u=(t-200-k*1000)/100
  if(t<T0){const q=(t-PRE)/(T0-PRE);return 95-103*q*q}return -8-34*Math.min(1,(t-T0)/160)};
 let GEO=null,SIM=null,PRE=3200,T0=PRE+120,END=6000;
 const NUM='①②③④⑤⑥⑦⑧⑨';
-const edgeName=h=>h[0]<=.01?'왼쪽 장':h[0]>=3.99?'오른쪽 장':h[1]<=.01?'위 단':'아래 단';
+const edgeName=h=>h[0]<=.01?'위 장':h[0]>=3.99?'아래 장':h[1]<=.01?'오른쪽 단':'왼쪽 단';
 const tipText=t=>{const[x,y]=t,v=y<-.25?'상단':y>.25?'하단':'중단',n=Math.min(4,Math.round(Math.abs(x)*5));return n==0?v+' 무회전':`${v} ${x<0?'왼쪽':'오른쪽'} ${n}팁`};
 const frac8=n=>{const g2=(a,b)=>b?g2(b,a%b):a,k=g2(n,8);return n==8?'정면':`${n/k}/${8/k}`};
 function build(){
@@ -239,17 +266,18 @@ const stepTexts=()=>['큐 스트로크 · '+tipText(S.tip),`${S.swap?'빨간공'
 // ── 그리기
 let t=0,run=false,last=0,spd=1,editing=false,PSHOW=false,adding=false,drag=null;
 function ballDraw(p,M,k){const[x,y]=PX(p);const kc=S.swap&&k!=='w'?(k==='y'?'r':'y'):k;let[b,dc,dr]=BALL[kc];if($('capCol').checked&&S.C&&S.C[kc])b=S.C[kc];g.save();g.translate(x,y);g.shadowColor='rgba(0,0,0,.45)';g.shadowBlur=6;g.shadowOffsetX=2;g.shadowOffsetY=3;g.fillStyle=b;g.beginPath();g.arc(0,0,RP,0,7);g.fill();g.shadowColor='transparent';
- g.fillStyle=dc;for(const d of DOTS){const X=M[0][0]*d[0]+M[0][1]*d[1]+M[0][2]*d[2],Y=M[1][0]*d[0]+M[1][1]*d[1]+M[1][2]*d[2],Z=M[2][0]*d[0]+M[2][1]*d[1]+M[2][2]*d[2];
+ g.fillStyle=dc;for(const d of DOTS){const X=-(M[1][0]*d[0]+M[1][1]*d[1]+M[1][2]*d[2]),Y=M[0][0]*d[0]+M[0][1]*d[1]+M[0][2]*d[2],Z=M[2][0]*d[0]+M[2][1]*d[1]+M[2][2]*d[2];
   if(Z>.02){g.beginPath();g.ellipse(X*RP,Y*RP,dr*RP*Z,dr*RP,Math.atan2(Y,X),0,7);g.fill()}}
  const gr=g.createRadialGradient(-RP*.3,-RP*.4,1,0,0,RP);gr.addColorStop(0,'rgba(255,255,255,.75)');gr.addColorStop(.18,'rgba(255,255,255,.18)');gr.addColorStop(.6,'rgba(0,0,0,0)');gr.addColorStop(1,'rgba(0,0,0,.45)');g.fillStyle=gr;g.beginPath();g.arc(0,0,RP,0,7);g.fill();g.restore()}
 function pathTo(P,s){const seg=GEO.seg;g.beginPath();let p=PX(P[0]);g.moveTo(...p);for(let i=0;i<seg.length;i++){const[a,l]=seg[i];if(s>=a+l){g.lineTo(...PX(P[i+1]))}else{if(s>a){const q=(s-a)/l;g.lineTo(...PX([P[i][0]+(P[i+1][0]-P[i][0])*q,P[i][1]+(P[i+1][1]-P[i][1])*q]))}break}}g.stroke()}
 function pill(x,y,txt,bg,fg,size){g.font=`800 ${size}px "Gothic A1",sans-serif`;const w=g.measureText(txt).width+28;g.fillStyle=bg;g.beginPath();g.roundRect(x,y,w,size+18,10);g.fill();g.fillStyle=fg;g.textBaseline='middle';g.fillText(txt,x+14,y+(size+18)/2+1);return w}
+const CDPOS=()=>[[613,560],[613,170],[330,350],[900,350],[330,560],[900,560],[330,170]].map(([x,y])=>[OX+x,OY+y]).find(([x,y])=>[S.W,S.Y,S.R].every(b=>{const q=PX(b);return Math.abs(q[0]-x)>170||Math.abs(q[1]-y+14)>60}))||[OX+613,OY+560];
 function draw(){if(!GEO||!SIM)return;const P=GEO.P,seg=GEO.seg,tt=(t-T0)/1000,ev=SIM.ev;
  g.fillStyle='#0e3a2f';g.fillRect(0,0,cv.width,cv.height);
  // 위 띠
- g.textAlign='left';const w1=pill(OX,22,GEO.kind,'#e8313a','#fff',28);const ttl=$('title').value.trim();if(ITEMS.length||SAVEDPLAY){g.font='800 28px "Gothic A1",sans-serif';g.textAlign='right';g.fillStyle='#f5c518';g.fillText(SAVEDPLAY?`계열 ${SAVED.findIndex(x=>x.id===SAVEDPLAY)+1}번`:`${CUR+1} / ${ITEMS.length}`,OX+696,46);g.textAlign='left'}if(ttl){g.font='800 30px "Gothic A1",sans-serif';g.fillStyle='#f4f1e8';g.fillText(ttl,OX+w1+14,46)}
- if(TIMG.complete)g.drawImage(TIMG,OX,OY,696,1226);
- if(($('ovl').checked||editing==='path')&&WK&&BED&&!SAVEDPLAY){const[x0,y0,x1,y1]=BED,cw=(x1-x0)/4,ch=(y1-y0)/8;g.save();g.globalAlpha=editing==='path'?.7:.5;for(let i=0;i<4;i++)for(let j=0;j<8;j++){const a=PX([i,j]),b2=PX([i+1,j+1]);g.drawImage(WK.c,x0+i*cw,y0+j*ch,cw,ch,a[0],a[1],b2[0]-a[0],b2[1]-a[1])}g.restore()}
+ g.textAlign='left';const w1=pill(OX,22,GEO.kind,'#e8313a','#fff',28);const ttl=$('title').value.trim();if(ITEMS.length||SAVEDPLAY){g.font='800 28px "Gothic A1",sans-serif';g.textAlign='right';g.fillStyle='#f5c518';g.fillText(SAVEDPLAY?`계열 ${SAVED.findIndex(x=>x.id===SAVEDPLAY)+1}번`:`${CUR+1} / ${ITEMS.length}`,OX+TW,46);g.textAlign='left'}if(ttl){g.font='800 30px "Gothic A1",sans-serif';g.fillStyle='#f4f1e8';g.fillText(ttl,OX+w1+14,46)}
+ if(TIMG.complete)g.drawImage(TIMG,OX,OY,TW,TH);
+ if(($('ovl').checked||editing==='path')&&WK&&BED&&!SAVEDPLAY){const[x0,y0,x1,y1]=BED,cw=(x1-x0)/4,ch=(y1-y0)/8;g.save();g.globalAlpha=editing==='path'?.7:.5;for(let i=0;i<4;i++)for(let j=0;j<8;j++){const a=PX([i,j]),bi=PX([i+1,j]),bj=PX([i,j+1]);g.save();g.translate(a[0],a[1]);g.rotate(Math.PI/2);g.drawImage(WK.c,x0+i*cw,y0+j*ch,cw,ch,0,0,bi[1]-a[1],a[0]-bj[0]);g.restore()}g.restore()}
  const fi=t<T0?-1:Math.min(SIM.F.s.length-1,Math.floor(tt/DT)),s=fi<0?0:SIM.F.s[fi];
  g.lineJoin='round';g.lineCap='round';
  if(PSHOW||editing==='path'){const Q=[S.W,S.Y,...S.H,S.R].map(PX);g.strokeStyle='rgba(0,0,0,.35)';g.lineWidth=9;g.beginPath();Q.forEach((q,i)=>i?g.lineTo(...q):g.moveTo(...q));g.stroke();g.strokeStyle='#ff6a1a';g.lineWidth=5;g.stroke();
@@ -265,23 +293,23 @@ function draw(){if(!GEO||!SIM)return;const P=GEO.P,seg=GEO.seg,tt=(t-T0)/1000,ev
   const o=PX(h),dx=o[0]-c[0],dy=o[1]-c[1],l=Math.hypot(dx,dy)||1;g.font='800 30px "Gothic A1",sans-serif';g.textAlign='center';g.textBaseline='middle';g.lineWidth=4;g.strokeStyle='#000';const lx=c[0]+dx/l*52,ly=c[1]+dy/l*52;g.strokeText(NUM[i]||i+1,lx,ly);g.fillStyle='#f59e0b';g.fillText(NUM[i]||i+1,lx,ly)});
  if(PSHOW||editing==='path')S.H.forEach((h,i)=>{const c=PX(h);g.fillStyle='#f59e0b';g.strokeStyle='#000';g.lineWidth=2;g.beginPath();g.arc(...c,17,0,7);g.fill();g.stroke();g.fillStyle='#000';g.font='800 20px "Gothic A1",sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText(i+1,c[0],c[1]+1)});
  // 당점 (당구대 오른쪽 위)
- tipDial(g,OX+528,OY+197,60,true);
+ tipDial(g,OX+TW-200,OY+150,60,true);
  // 카운트다운
- if(t>=PRE&&t<PRE+500&&!editing){g.font='800 56px "Gothic A1",sans-serif';g.textAlign='center';g.lineWidth=6;g.strokeStyle='#0b3f9e';const cy0=[OY+1020,OY+880,OY+640,OY+500,OY+330,OY+1150].find(y=>[S.W,S.Y,S.R].every(b=>Math.abs(PX(b)[1]-y+14)>70))||OY+1020;g.strokeText('0  발사!',OX+348,cy0);g.fillStyle='#ffd400';g.fillText('0  발사!',OX+348,cy0)}
- if(t<PRE&&!editing&&(run||t>0)){g.font='800 44px "Gothic A1",sans-serif';g.textAlign='center';g.lineWidth=5;g.strokeStyle='#0b3f9e';const txt=`${3-STK(t)}  ·  ${['하나','둘','셋'][STK(t)]}`,cy0=[OY+1020,OY+880,OY+640,OY+500,OY+330,OY+1150].find(y=>[S.W,S.Y,S.R].every(b=>Math.abs(PX(b)[1]-y+14)>70))||OY+1020;g.strokeText(txt,OX+348,cy0);g.fillStyle='#fff';g.fillText(txt,OX+348,cy0)}
+ if(t>=PRE&&t<PRE+500&&!editing){g.font='800 56px "Gothic A1",sans-serif';g.textAlign='center';g.lineWidth=6;g.strokeStyle='#0b3f9e';const[cx0,cy0]=CDPOS();g.strokeText('0  발사!',cx0,cy0);g.fillStyle='#ffd400';g.fillText('0  발사!',cx0,cy0)}
+ if(t<PRE&&!editing&&(run||t>0)){g.font='800 44px "Gothic A1",sans-serif';g.textAlign='center';g.lineWidth=5;g.strokeStyle='#0b3f9e';const txt=`${3-STK(t)}  ·  ${['하나','둘','셋'][STK(t)]}`,[cx0,cy0]=CDPOS();g.strokeText(txt,cx0,cy0);g.fillStyle='#fff';g.fillText(txt,cx0,cy0)}
  // 큐대
  if(t<T0+900){const W=PX(S.W),Gp=PX(GEO.G),ang=Math.atan2(Gp[1]-W[1],Gp[0]-W[0]),off=cueOff(t);
   g.save();g.globalAlpha=t<T0+300?.6:Math.max(0,.6-(t-T0-300)/600);g.translate(...W);g.rotate(ang);const x0=-(30+off),gr=g.createLinearGradient(x0-380,0,x0,0);gr.addColorStop(0,'#3a2212');gr.addColorStop(.75,'#d8b67a');gr.addColorStop(1,'#f2e3c4');g.fillStyle=gr;g.fillRect(x0-380,-4.5,380,9);g.fillStyle='#2b6cb0';g.fillRect(x0-2,-4.7,8,9.4);g.restore()}
  // 공
  if(fi<0){ballDraw(S.Y,M0.y,'y');ballDraw(S.R,M0.r,'r');ballDraw(S.W,M0.w,'w')}else{ballDraw(...SIM.F.y[fi],'y');ballDraw(...SIM.F.r[fi],'r');ballDraw(...SIM.F.w[fi],'w')}
  // 득점
- const le=ev[GEO.seg.length-1];if(le!=null&&tt>le){const a=Math.min(1,(tt-le)/.6),rp=PX(S.R);g.globalAlpha=a;g.strokeStyle='#fff';g.lineWidth=4;g.beginPath();g.arc(rp[0]-4,rp[1]-4,40,0,7);g.stroke();g.font='800 36px "Gothic A1",sans-serif';g.textAlign='center';g.fillStyle='#fff';g.fillText('득점',cl(rp[0],OX+120,OX+580),rp[1]+(rp[1]>OY+1000?-62:72));g.globalAlpha=1}
+ const le=ev[GEO.seg.length-1];if(le!=null&&tt>le){const a=Math.min(1,(tt-le)/.6),rp=PX(S.R);g.globalAlpha=a;g.strokeStyle='#fff';g.lineWidth=4;g.beginPath();g.arc(rp[0]-4,rp[1]-4,40,0,7);g.stroke();g.font='800 36px "Gothic A1",sans-serif';g.textAlign='center';g.fillStyle='#fff';g.fillText('득점',cl(rp[0],OX+120,OX+TW-120),rp[1]+(rp[1]>OY+TH-140?-62:72));g.globalAlpha=1}
  // 편집 손잡이
  if(editing){g.lineWidth=3;if(editing==='ball')for(const[p,c]of[[S.W,'#fff'],[S.Y,S.swap?'#ff4d4d':'#f7c51c'],[S.R,S.swap?'#f7c51c':'#ff4d4d']]){g.strokeStyle=c;g.setLineDash([6,5]);g.beginPath();g.arc(...PX(p),RP+10,0,7);g.stroke()}g.setLineDash([]);
   if(editing==='ball')S.H.forEach(h=>{g.fillStyle='rgba(245,158,11,.85)';g.beginPath();g.arc(...PX(h),14,0,7);g.fill()})}
  // 아래 자막
  const st=stepTexts();let cur=0;if(t>=T0){cur=1;for(let i=1;i<ev.length;i++)if(tt>=ev[i])cur=i+1}
- const yb=OY+1226+16;g.textAlign='center';g.textBaseline='alphabetic';g.font='600 28px "Gothic A1",sans-serif';g.fillStyle='#f4f1e8';g.fillText(`두께 ${frac8(GEO.n8)} · 당점 ${tipText(S.tip)} · 쿠션 ${GEO.order}`,cv.width/2,yb+36);
+ const yb=OY+TH+12;g.textAlign='center';g.textBaseline='alphabetic';g.font='600 28px "Gothic A1",sans-serif';g.fillStyle='#f4f1e8';g.fillText(`두께 ${frac8(GEO.n8)} · 당점 ${tipText(S.tip)} · 쿠션 ${GEO.order}`,cv.width/2,yb+36);
  g.font='800 34px "Gothic A1",sans-serif';g.fillStyle='#ff6b6b';g.fillText(editing==='path'?'경로 고치는 중':editing?'배치 고치는 중':st[Math.min(cur,st.length-1)],cv.width/2,yb+86);
  [...$('steps').children].forEach((e,i)=>e.className=i==cur&&!editing?'on':'');
  $('scrub').value=Math.round(t/END*1000)}
