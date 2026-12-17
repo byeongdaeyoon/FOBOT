@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>뒤돌리기 장단장 모션 인포그래픽</title>
-<meta name="claude:search" content="3구 당구 뒤돌리기 한 수를 움직이는 그림으로 풀어 본 인포그래픽입니다. 흰 수구가 파란 당구대 위에서 노란공을 1/2 두께로 맞고 오른쪽 장쿠션, 위 단쿠션, 왼쪽 장쿠션을 거쳐 빨간공에 맞는 장면이 재생됩니다. 오른쪽 위 당점 표시가 있고, 영상에서 잰 속도로 공의 점무늬가 굴러가는 방향으로 회전하며, 재생, 속도, 시간 막대, 기준선 보기 버튼과 단계 카드, 당점·두께 그림이 함께 있습니다. 당구 레슨 해설판, 쓰리쿠션 경로도와 비슷합니다.">
+<meta name="claude:search" content="3구 당구 뒤돌리기 한 수를 움직이는 그림으로 풀어 본 인포그래픽입니다. 흰 수구가 파란 당구대 위에서 노란공을 1/2 두께로 맞고 오른쪽 장쿠션, 위 단쿠션, 왼쪽 장쿠션을 거쳐 빨간공에 맞는 장면이 재생됩니다. 오른쪽 위 당점 표시가 있고, 영상에서 잰 속도와 같은 효과음으로 공의 점무늬가 굴러가는 방향으로 회전하며, 재생, 속도, 시간 막대, 기준선 보기 버튼과 단계 카드, 당점·두께 그림이 함께 있습니다. 당구 레슨 해설판, 쓰리쿠션 경로도와 비슷합니다.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Gothic+A1:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
@@ -82,12 +82,14 @@ footer{max-width:1240px;margin:auto;padding:0 16px 28px;color:var(--mut);font-si
 <g id="y" filter="url(#sh)"></g>
 <g id="r" filter="url(#sh)"></g>
 <g id="w" filter="url(#sh)"></g>
+<text id="cd" x="348" y="960" fill="#fff" font-size="44" font-weight="800" text-anchor="middle" opacity="0" stroke="#0b3f9e" stroke-width="1.5">3초 후 치기</text>
 <g id="burst" opacity="0"><circle id="bc" r="40" fill="none" stroke="#fff" stroke-width="4"/><text id="bt" fill="#fff" font-size="36" font-weight="800" text-anchor="middle">득점</text></g>
 </svg>
 <div class="under">두께 1/2 · 당점 상단 왼쪽 1팁 | <b>끝까지 밀어 부드럽게</b></div>
 <div class="ctl">
 <button class="main" id="play">재생</button>
 <button id="rst">처음부터</button>
+<button id="snd" aria-pressed="true">소리 켜짐</button>
 <select id="spd" aria-label="재생 속도"><option value=".5">0.5배</option><option value="1" selected>1배</option><option value="2">2배</option></select>
 <label class="chk"><input type="checkbox" id="sysOn"> 기준선 보기</label>
 <input type="range" id="scrub" min="0" max="1000" value="0" aria-label="시간 막대">
@@ -166,32 +168,41 @@ const CELL=138,V0=12.5*CELL,DT=1/240,FR=v=>0.15*CELL+0.07*v,EN=0.62,ET=0.96;
 const BX=[GX[0]+R,GX[4]-R],BY=[GY[0]+R,GY[8]-R];
 const cushion=(din,dout)=>{let n=[dout[0]-din[0],dout[1]-din[1]];const l=Math.hypot(...n);n=[n[0]/l,n[1]/l];const vn=Math.abs(din[0]*n[0]+din[1]*n[1]);return Math.hypot(EN*vn,ET*Math.sqrt(Math.max(0,1-vn*vn)))};
 const unit=(a,b)=>{const d=[b[0]-a[0],b[1]-a[1]],l=Math.hypot(...d);return[d[0]/l,d[1]/l]};
-const SIM=(()=>{const F={w:[],y:[],r:[],s:[]},ev=[];let s=0,v=V0,i=0,Mw=M0.w,spin=2.4*Math.PI,
+const SIM=(()=>{const F={w:[],y:[],r:[],s:[]},ev=[],snd=[{t:0,k:'cue',g:1}];let s=0,v=V0,i=0,Mw=M0.w,spin=2.4*Math.PI,
  yb={p:[...Y],v:[0,0],M:M0.y,on:false},rb={p:[...RD],v:[0,0],M:M0.r,on:false},tStop=null,n=0;
- const free=b=>{if(!b.on)return;let sp=Math.hypot(...b.v);if(sp<3){b.on=false;return}
+ const free=(b,tn)=>{if(!b.on)return;let sp=Math.hypot(...b.v);if(sp<3){b.on=false;return}
   const ns=Math.max(0,sp-FR(sp)*DT),k=ns/sp;b.v=[b.v[0]*k,b.v[1]*k];
   const d=[b.v[0]*DT,b.v[1]*DT];b.p=[b.p[0]+d[0],b.p[1]+d[1]];b.M=mul(roll(d[0],d[1]),b.M);
-  for(const a of[0,1]){const B=a?BY:BX;if(b.p[a]<B[0]||b.p[a]>B[1]){b.p[a]=b.p[a]<B[0]?2*B[0]-b.p[a]:2*B[1]-b.p[a];b.v[a]*=-EN;b.v[1-a]*=ET}}};
+  for(const a of[0,1]){const B=a?BY:BX;if(b.p[a]<B[0]||b.p[a]>B[1]){b.p[a]=b.p[a]<B[0]?2*B[0]-b.p[a]:2*B[1]-b.p[a];snd.push({t:tn,k:'cushion',g:Math.abs(b.v[a])/V0*2.2});b.v[a]*=-EN;b.v[1-a]*=ET}}};
  while(n<60/DT){n++;
   if(v>0){v=Math.max(0,v-FR(v)*DT);let ds=v*DT;
    while(ds>0&&i<seg.length){const left=seg[i][0]+seg[i][1]-s,st=Math.min(ds,left),u=unit(P[i],P[i+1]);
     s+=st;ds-=st;Mw=mul(roll(u[0]*st,u[1]*st),Mw);
-    if(st===left){ev.push(n*DT);
+    if(st===left){ev.push(n*DT);snd.push({t:n*DT,k:i==0||i==4?'ball':'cushion',g:i==0||i==4?v/V0*1.5:v/V0*2});
      if(i==0){yb.on=true;yb.v=vy.map(c=>c*v*.866);ds*=.5;v*=.5}
      else if(i<4){const f=cushion(u,unit(P[i+1],P[i+2]));ds*=f;v*=f}
      else{rb.on=true;rb.v=ru.map(c=>c*v*.92);v=0;ds=0;tStop=n*DT}
      i++}}
    if(v===0&&tStop===null)tStop=n*DT}
   spin*=Math.exp(-DT/1.4);Mw=mul(rot([0,0,1],spin*DT),Mw);
-  free(yb);free(rb);
+  free(yb,n*DT);free(rb,n*DT);
   F.w.push([at(s),Mw]);F.y.push([yb.p,yb.M]);F.r.push([rb.p,rb.M]);F.s.push(s);
   if(tStop!==null&&n*DT>tStop+3.2)break}
- return{F,ev,reached:i>=5,dur:n*DT}})();
-const T0=900,END=T0+SIM.dur*1000;
+ return{F,ev,snd,reached:i>=5,dur:n*DT}})();
+const PRE=3200,T0=PRE+900,END=T0+SIM.dur*1000;
 const cAng=Math.atan2(G[0]-W[0],-(G[1]-W[1]))*180/Math.PI;
+// ── 소리: 올려 주신 영상에서 잘라낸 효과음(큐 타격·공 충돌·쿠션) + 시작 전 음성 안내
+let AC=null,BUF={},sndOn=true;
+const initAudio=()=>{if(AC)return;try{AC=new (window.AudioContext||window.webkitAudioContext)();
+ for(const k of['cue','ball','cushion'])fetch(`sfx_${k}.mp3`).then(r=>r.arrayBuffer()).then(b=>AC.decodeAudioData(b)).then(d=>BUF[k]=d).catch(()=>{})}catch(e){AC=null}};
+addEventListener('pointerdown',()=>{initAudio();AC?.resume?.()},true);
+const sfx=(k,g)=>{if(!sndOn||!AC||!BUF[k])return;try{const s=AC.createBufferSource(),v=AC.createGain();s.buffer=BUF[k];v.gain.value=Math.max(.12,Math.min(1.4,g));s.connect(v).connect(AC.destination);s.start()}catch(e){}};
+const fire=(a,b)=>{if(b<=a)return;for(const e of SIM.snd){const te=T0+e.t*1000;if(te>a&&te<=b)sfx(e.k,e.g)}};
+const say=()=>{if(!sndOn)return;try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance('뒤돌리기. 당점 상단 왼쪽 1팁, 두께 2분의 1');u.lang='ko-KR';u.rate=1.05;speechSynthesis.speak(u)}catch(e){}};
 let t=0,run=false,last=0,spd=1;
 function draw(){
- const off=t<300?40*t/300:t<600?40*(1-(t-300)/300):0;
+ const tc=t-PRE,off=tc<0?0:tc<300?40*tc/300:tc<600?40*(1-(tc-300)/300):0;
+ const cd=$('cd');cd.setAttribute('opacity',t<PRE?1:0);if(t<PRE)cd.textContent=Math.ceil((PRE-t)/1000)+'초 후 치기';
  $('cue').setAttribute('transform',`translate(${W[0]},${W[1]}) rotate(${cAng}) translate(0,${t<T0?off:0})`);
  $('cue').style.opacity=t<T0+300?.6:Math.max(0,.6-(t-T0-300)/600);
  const fi=t<T0?-1:Math.min(SIM.F.s.length-1,Math.floor((t-T0)/1000/DT)),s=fi<0?0:SIM.F.s[fi],tt=(t-T0)/1000;
@@ -206,15 +217,16 @@ function draw(){
  li.forEach((e,i)=>{e.className=i==cur?'on':i<cur?'done':''});
  $('scrub').value=Math.round(t/END*1000);
 }
-function loop(now){if(!run)return;t+=(now-last)*spd;last=now;if(t>=END){t=END;run=false;$('play').textContent='다시 재생'}draw();if(run)requestAnimationFrame(loop)}
-function play(){if(t>=END)t=0;run=true;last=performance.now();$('play').textContent='일시정지';requestAnimationFrame(loop)}
+function loop(now){if(!run)return;const pt=t;t+=(now-last)*spd;fire(pt,t);last=now;if(t>=END){t=END;run=false;$('play').textContent='다시 재생'}draw();if(run)requestAnimationFrame(loop)}
+function play(){if(t>=END)t=0;if(t<PRE)say();run=true;last=performance.now();$('play').textContent='일시정지';requestAnimationFrame(loop)}
 function pause(){run=false;$('play').textContent='재생'}
 $('play').onclick=()=>run?pause():play();
 $('rst').onclick=()=>{t=0;draw();play()};
+$('snd').onclick=()=>{initAudio();AC?.resume?.();sndOn=!sndOn;$('snd').textContent=sndOn?'소리 켜짐':'소리 꺼짐';$('snd').setAttribute('aria-pressed',sndOn);if(!sndOn)try{speechSynthesis.cancel()}catch(e){}};
 $('spd').onchange=e=>spd=+e.target.value;
 $('sysOn').onchange=e=>$('sys').style.opacity=e.target.checked?1:0;
 $('scrub').oninput=e=>{pause();t=e.target.value/1000*END;draw()};
-li.forEach((e,i)=>e.onclick=()=>{pause();t=i==0?450:i==1?T0+10:T0+SIM.ev[i-1]*1000+(i==5?700:10);draw()});
+li.forEach((e,i)=>e.onclick=()=>{pause();t=i==0?PRE+450:i==1?T0+10:T0+SIM.ev[i-1]*1000+(i==5?700:10);draw()});
 const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
 if(reduce){t=END;draw();$('play').textContent='다시 재생'}else{draw();setTimeout(play,600)}
 }
