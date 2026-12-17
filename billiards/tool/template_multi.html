@@ -218,10 +218,11 @@ const BALL={w:['#f6f3ec','#d3141c',.17],y:['#f7c51c','#d3141c',.17],r:['#d8121b'
 const M0={w:mul(rot([1,0,0],.55),rot([0,1,0],.4)),y:mul(rot([1,0,0],-.5),rot([0,1,0],.7)),r:mul(rot([0,1,0],-.6),rot([1,0,0],.35))};
 // ── 계산 결과
 // 큐 스트로크: 3·2·1 세며 세 번 앞뒤로 빈 스트로크(하나·둘·셋), 0에서 빠르게 내질러 발사
-const STK=t=>Math.max(0,Math.min(2,Math.floor((t-200)/1000)));
-const cueOff=t=>{if(t<200)return 0;if(t<PRE){const k=STK(t),u=(t-200-k*1000)/1000;if(k<2)return 100*(1-Math.cos(2*Math.PI*u))/2;return u<.6?135*(1-Math.cos(Math.PI*u/.6))/2:135}
+// 하나·둘·셋 한 박자 길이(ms): 음성 안내(약 4.2초)가 끝난 뒤 발사되게 1.4초
+const BEAT=1400,STK=t=>Math.max(0,Math.min(2,Math.floor((t-200)/BEAT)));
+const cueOff=t=>{if(t<200)return 0;if(t<PRE){const k=STK(t),u=(t-200-k*BEAT)/BEAT;if(k<2)return 100*(1-Math.cos(2*Math.PI*u))/2;return u<.6?135*(1-Math.cos(Math.PI*u/.6))/2:135}
  if(t<T0){const q=(t-PRE)/(T0-PRE);return 135-143*q*q}return -8-34*Math.min(1,(t-T0)/160)};
-let GEO=null,SIM=null,PRE=3200,T0=PRE+120,END=6000;
+let GEO=null,SIM=null,PRE=200+3*BEAT,T0=PRE+120,END=6000;
 const NUM='①②③④⑤⑥⑦⑧⑨';
 const edgeName=h=>h[0]<=.01?'왼쪽 장':h[0]>=3.99?'오른쪽 장':h[1]<=.01?'위 단':'아래 단';
 const tipText=t=>{const[x,y]=t,v=y<-.25?'상단':y>.25?'하단':'중단',n=Math.min(4,Math.round(Math.abs(x)*5));return n==0?v+' 무회전':`${v} ${x<0?'왼쪽':'오른쪽'} ${n}팁`};
