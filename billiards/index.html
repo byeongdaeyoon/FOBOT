@@ -196,8 +196,10 @@ let AC=null,BUF={},sndOn=true;
 const initAudio=()=>{if(AC)return;try{AC=new (window.AudioContext||window.webkitAudioContext)();
  for(const k of['cue','ball','cushion'])fetch(`sfx_${k}.mp3`).then(r=>r.arrayBuffer()).then(b=>AC.decodeAudioData(b)).then(d=>BUF[k]=d).catch(()=>{})}catch(e){AC=null}};
 addEventListener('pointerdown',()=>{initAudio();AC?.resume?.()},true);
-const sfx=(k,g)=>{if(!sndOn||!AC||!BUF[k])return;try{const s=AC.createBufferSource(),v=AC.createGain();s.buffer=BUF[k];v.gain.value=Math.max(.12,Math.min(1.4,g));s.connect(v).connect(AC.destination);s.start()}catch(e){}};
-const fire=(a,b)=>{if(b<=a)return;for(const e of SIM.snd){const te=T0+e.t*1000;if(te>a&&te<=b)sfx(e.k,e.g)}};
+const sfx=(k,g)=>{if(!sndOn||!AC||!BUF[k])return;try{const s=AC.createBufferSource(),v=AC.createGain();s.buffer=BUF[k];v.gain.value=.55*Math.max(.15,Math.min(1,g));s.connect(v).connect(AC.destination);s.start()}catch(e){}};
+// 너무 약한 쿠션음은 빼고, 0.06초 안에 겹치는 소리는 하나로 (울림 방지)
+const SND=SIM.snd.filter(e=>e.k!=='cushion'||e.g>=.08).filter((e,i,A)=>!A.slice(0,i).some(o=>Math.abs(o.t-e.t)<.06));
+const fire=(a,b)=>{if(b<=a)return;for(const e of SND){const te=T0+e.t*1000;if(te>a&&te<=b)sfx(e.k,e.g)}};
 const say=()=>{if(!sndOn)return;try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance('뒤돌리기. 당점 상단 왼쪽 1팁, 두께 2분의 1');u.lang='ko-KR';u.rate=1.05;speechSynthesis.speak(u)}catch(e){}};
 let t=0,run=false,last=0,spd=1;
 function draw(){
