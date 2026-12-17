@@ -97,7 +97,7 @@ label.btnl input{position:absolute;width:1px;height:1px;opacity:0}label.btnl:foc
 <select id="recMode" aria-label="동영상 저장 범위"><option value="all">동영상: 목록 전체</option><option value="one">동영상: 지금 배치만</option></select>
 </div>
 <div id="nums" class="nums" aria-label="번호로 바로 재생"></div>
-<p class="help" id="editHelp">배치 고치기를 누르면 공과 쿠션점(주황 원)을 끌어서 옮길 수 있습니다. 쿠션점은 가까운 쿠션에 자동으로 붙습니다.</p>
+<p class="help" id="editHelp">배치 고치기를 누르면 먼저 캡처 그림대로 공·쿠션점을 다시 놓고, 그다음 공과 쿠션점(주황 원)을 끌어서 옮길 수 있습니다. 쿠션점은 가까운 쿠션에 자동으로 붙습니다.</p>
 </section>
 <aside>
 <div class="box">
@@ -119,6 +119,8 @@ label.btnl input{position:absolute;width:1px;height:1px;opacity:0}label.btnl:foc
 <div class="field"><span>힘</span><select id="pow"><option value=".85">약하게</option><option value="1" selected>영상과 같게</option><option value="1.2">세게</option></select></div>
 <div class="tipw"><canvas id="tipc" width="240" height="240" aria-label="당점 고르기"></canvas><div><b id="tipTxt">상단 왼쪽 1팁</b><p class="help">원 안을 눌러 당점을 고르세요. 가운데는 무회전입니다.</p></div></div>
 <label class="chk"><input type="checkbox" id="voice" checked> 치기 전 음성 안내</label>
+<label class="chk"><input type="checkbox" id="capCol" checked> 공 색을 캡처 그림 색 그대로</label>
+<label class="chk"><input type="checkbox" id="ovl"> 캡처 그림 겹쳐 보기 (배치 비교)</label>
 </div>
 <div class="box">
 <h2>3. 이 배치 정보</h2>
@@ -208,7 +210,7 @@ function showInfo(){const tx=tipText(S.tip);$('tipTxt').textContent=tx;
 const stepTexts=()=>['큐 스트로크 · '+tipText(S.tip),`노란공 ${frac8(GEO.n8)} 두께 · ${GEO.face} 면`,...S.H.map((h,i)=>`${i+1}쿠션 ${edgeName(h)}쿠션`),'빨간공 득점'];
 // ── 그리기
 let t=0,run=false,last=0,spd=1,editing=false,adding=false,drag=null;
-function ballDraw(p,M,k){const[x,y]=PX(p),[b,dc,dr]=BALL[k];g.save();g.translate(x,y);g.shadowColor='rgba(0,0,0,.45)';g.shadowBlur=6;g.shadowOffsetX=2;g.shadowOffsetY=3;g.fillStyle=b;g.beginPath();g.arc(0,0,RP,0,7);g.fill();g.shadowColor='transparent';
+function ballDraw(p,M,k){const[x,y]=PX(p);let[b,dc,dr]=BALL[k];if($('capCol').checked&&S.C&&S.C[k])b=S.C[k];g.save();g.translate(x,y);g.shadowColor='rgba(0,0,0,.45)';g.shadowBlur=6;g.shadowOffsetX=2;g.shadowOffsetY=3;g.fillStyle=b;g.beginPath();g.arc(0,0,RP,0,7);g.fill();g.shadowColor='transparent';
  g.fillStyle=dc;for(const d of DOTS){const X=M[0][0]*d[0]+M[0][1]*d[1]+M[0][2]*d[2],Y=M[1][0]*d[0]+M[1][1]*d[1]+M[1][2]*d[2],Z=M[2][0]*d[0]+M[2][1]*d[1]+M[2][2]*d[2];
   if(Z>.02){g.beginPath();g.ellipse(X*RP,Y*RP,dr*RP*Z,dr*RP,Math.atan2(Y,X),0,7);g.fill()}}
  const gr=g.createRadialGradient(-RP*.3,-RP*.4,1,0,0,RP);gr.addColorStop(0,'rgba(255,255,255,.75)');gr.addColorStop(.18,'rgba(255,255,255,.18)');gr.addColorStop(.6,'rgba(0,0,0,0)');gr.addColorStop(1,'rgba(0,0,0,.45)');g.fillStyle=gr;g.beginPath();g.arc(0,0,RP,0,7);g.fill();g.restore()}
@@ -219,6 +221,7 @@ function draw(){if(!GEO||!SIM)return;const P=GEO.P,seg=GEO.seg,tt=(t-T0)/1000,ev
  // 위 띠
  g.textAlign='left';const w1=pill(OX,22,GEO.kind,'#e8313a','#fff',28);const ttl=$('title').value.trim();if(ITEMS.length){g.font='800 28px "Gothic A1",sans-serif';g.textAlign='right';g.fillStyle='#f5c518';g.fillText(`${CUR+1} / ${ITEMS.length}`,OX+696,46);g.textAlign='left'}if(ttl){g.font='800 30px "Gothic A1",sans-serif';g.fillStyle='#f4f1e8';g.fillText(ttl,OX+w1+14,46)}
  if(TIMG.complete)g.drawImage(TIMG,OX,OY,696,1226);
+ if($('ovl').checked&&WK&&BED){const[x0,y0,x1,y1]=BED,cw=(x1-x0)/4,ch=(y1-y0)/8;g.save();g.globalAlpha=.5;for(let i=0;i<4;i++)for(let j=0;j<8;j++){const a=PX([i,j]),b2=PX([i+1,j+1]);g.drawImage(WK.c,x0+i*cw,y0+j*ch,cw,ch,a[0],a[1],b2[0]-a[0],b2[1]-a[1])}g.restore()}
  const fi=t<T0?-1:Math.min(SIM.F.s.length-1,Math.floor(tt/DT)),s=fi<0?0:SIM.F.s[fi];
  g.lineJoin='round';g.lineCap='round';g.strokeStyle='rgba(255,255,255,.35)';g.lineWidth=4;pathTo(P,GEO.L);
  g.strokeStyle='#ff2a35';g.lineWidth=6;if(s>0)pathTo(P,s);
@@ -307,7 +310,8 @@ $('saveV').onclick=()=>{if(REC)return;initAudio();AC?.resume?.();if(!cv.captureS
  if(all)select(0);REC.start(200);t=0;draw();play()};
 // ── 배치 고치기
 const setEdit=on=>{editing=on;cv.classList.toggle('edit',on);$('edit').classList.toggle('on',on);$('edit').setAttribute('aria-pressed',on);if(on){pause();t=0}if(!on)adding=false;$('addH').classList.toggle('on',adding);draw()};
-$('edit').onclick=()=>setEdit(!editing);
+$('edit').onclick=()=>{if(!editing&&WK){detect();setMsg('<b>캡처 그림대로 공과 쿠션점을 다시 놓았습니다.</b> '+$('msg').innerHTML)}setEdit(!editing)};
+$('capCol').onchange=$('ovl').onchange=()=>draw();
 $('addH').onclick=()=>{if(!editing)setEdit(true);adding=!adding;$('addH').classList.toggle('on',adding);setMsg(adding?'당구대에서 쿠션 가까이를 누르면 쿠션점이 추가됩니다.':'')};
 $('delH').onclick=()=>{S.H.pop();recompute()};
 const cvPos=e=>{const r=cv.getBoundingClientRect();return[(e.clientX-r.left)/r.width*cv.width,(e.clientY-r.top)/r.height*cv.height]};
@@ -407,6 +411,12 @@ function detect(){if(!WK)return;const{w,h,d}=WK,[x0,y0,x1,y1]=BED,bw=x1-x0,bh=y1
    const[a,b]=onLine([x,y],Yi);if(b&&a/b>.6){fd=dy;far=[x,y]}}}
   if(far){nW=toM(far[0],far[1]);found.W={x:far[0],y:far[1],line:1}}else nW=S.W}
  const weak=bestH.length&&bs<.45;if(weak){bestH=[]}
+ // 캡처 그림의 공 색 그대로 뽑기 (공 가운데 둘레의 바닥색·선색이 아닌 점)
+ const C={},hex=v=>'#'+v.map(q=>Math.round(q).toString(16).padStart(2,'0')).join('');
+ for(const[key,kk]of[['W','w'],['Y','y'],['R','r']]){const b=found[key];if(!b||b.line)continue;const rr=Math.max(2,bw*.022),cs=[[],[],[]];
+  for(let y=Math.round(b.y-rr);y<=b.y+rr;y++)for(let x=Math.round(b.x-rr);x<=b.x+rr;x++){if(x<0||y<0||x>=w||y>=h||Math.hypot(x-b.x,y-b.y)>rr)continue;const i=(y*w+x)*4,r=d[i],g2=d[i+1],bb=d[i+2];if(!notBed(r,g2,bb))continue;cs[0].push(r);cs[1].push(g2);cs[2].push(bb)}
+  if(cs[0].length>=4){const med=a=>a.sort((p,q)=>p-q)[a.length>>1];C[kk]=hex(cs.map(med))}}
+ S.C=C;
  DET={found,hits:bestH,score:bs};
  S.W=[cl(nW[0],RC,4-RC),cl(nW[1],RC,8-RC)];S.Y=[cl(nY[0],RC,4-RC),cl(nY[1],RC,8-RC)];S.R=[cl(nR[0],RC,4-RC),cl(nR[1],RC,8-RC)];S.H=bestH;
  const miss=['W','Y','R'].filter(k=>!found[k]).map(k=>({W:'흰공',Y:'노란공',R:'빨간공'})[k]);
