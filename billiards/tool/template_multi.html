@@ -158,6 +158,8 @@ label.btnl input{position:absolute;width:1px;height:1px;opacity:0}label.btnl:foc
 const $=i=>document.getElementById(i);
 const TABLE_SRC='__TABLE__';
 const SFX_SRC={cue:'__CUE__',ball:'__BALL__',cushion:'__CUSH__'};
+// 음성 안내 (녹화에 같이 들어가도록 Web Audio로 재생하는 미리 만든 목소리 조각)
+const VOICE_SRC='__VOICE__';
 const cv=$('cv'),g=cv.getContext('2d');
 // ── 당구대 그림 좌표 (그림 안 격자선 위치, 줄 간격이 조금씩 다름)
 const OX=52,OY=92,GX=[76,212,348,483,621],GY=[69,215,356,496,635,771,909,1035,1156],RP=21.5,RC=.156;
@@ -298,7 +300,7 @@ tc2.addEventListener('pointerdown',e=>{tc2.setPointerCapture(e.pointerId);pickTi
 // ── 재생
 function loop(now){if(!run)return;const pt=t;t+=(now-last)*spd;last=now;fire(pt,t);if(t>=END){t=END;run=false;$('play').textContent='다시 재생';if(onEnd)onEnd();else chainNext()}draw();if(run)requestAnimationFrame(loop)}
 function play(){if(editing)setEdit(false);if(t>=END)t=0;if(t<PRE)say();run=true;last=performance.now();$('play').textContent='일시정지';requestAnimationFrame(loop)}
-function pause(){run=false;$('play').textContent='재생'}
+function pause(){run=false;hush();$('play').textContent='재생'}
 let onEnd=null,chainT=null;
 // ── 여러 장 이어서 재생
 function chainNext(force){if(SAVEDPLAY)return;const n=ITEMS.length;if(n<2&&!force)return;if(!$('chain').checked&&!force)return;let nx=CUR+1;if(nx>=n){if(!$('loopAll').checked)return;nx=0}
@@ -309,10 +311,11 @@ $('spd').onchange=e=>spd=+e.target.value;
 $('scrub').oninput=e=>{pause();t=e.target.value/1000*END;draw()};
 for(const id of['kind','pow'])$(id).onchange=()=>{recompute();saveCur();refreshSum()};$('title').oninput=()=>{draw();const it=ITEMS[CUR];if(it){it.title=$('title').value;const li=$('list').children[CUR];if(li)li.querySelector('b').textContent=it.title||it.name}};
 // ── 소리 (영상에서 잘라낸 효과음 + 음성 안내)
-let AC=null,BUF={},OUT=null,REC=null,REC_ALL=false,sndOn=true;
+let VBUF={},VDEC={},VSRC=[],SAYN=0,AC=null,BUF={},OUT=null,REC=null,REC_ALL=false,sndOn=true;
 const b64=s=>{const b=atob(s.split(',')[1]),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u.buffer};
 const initAudio=()=>{if(AC)return;try{AC=new(window.AudioContext||window.webkitAudioContext)();OUT=AC.createDynamicsCompressor();OUT.threshold.value=-6;OUT.ratio.value=4;OUT.connect(AC.destination);
- for(const k in SFX_SRC)AC.decodeAudioData(b64(SFX_SRC[k])).then(d=>BUF[k]=d).catch(()=>{})}catch(e){AC=null}};
+ for(const k in SFX_SRC)AC.decodeAudioData(b64(SFX_SRC[k])).then(d=>BUF[k]=d).catch(()=>{});
+ for(const k in VOICE_SRC)VDEC[k]=AC.decodeAudioData(b64(VOICE_SRC[k])).then(d=>VBUF[k]=d).catch(()=>null)}catch(e){AC=null}};
 addEventListener('pointerdown',()=>{initAudio();AC?.resume?.()},true);
 const tone=(f0,f1,dur,vol,type)=>{const o=AC.createOscillator(),v=AC.createGain(),n=AC.currentTime;o.type=type;o.frequency.setValueAtTime(f0,n);o.frequency.exponentialRampToValueAtTime(f1,n+dur);v.gain.setValueAtTime(vol,n);v.gain.exponentialRampToValueAtTime(.0001,n+dur);o.connect(v).connect(OUT);o.start(n);o.stop(n+dur+.02)};
 const crack=vol=>{const n=AC.currentTime,len=Math.floor(AC.sampleRate*.02),b=AC.createBuffer(1,len,AC.sampleRate),d=b.getChannelData(0);for(let i=0;i<len;i++)d[i]=(Math.random()*2-1)*Math.exp(-i/(len/5));
@@ -323,8 +326,14 @@ const sfx=(k,gg)=>{if(!sndOn||!AC||!BUF[k])return;try{const vol=.55*cl(gg,.15,1)
  else f.type='allpass';
  s.connect(f).connect(v).connect(OUT);s.start()}catch(e){}};
 const fire=(a,b)=>{if(b<=a)return;for(const e of SIM.SND){const te=T0+e.t*1000;if(te>a&&te<=b)sfx(e.k,e.g)}};
-const say=()=>{if(!sndOn||!$('voice').checked)return;try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(`${GEO.kind}. 당점 ${tipText(S.tip)}, 두께 ${GEO.n8==8?'정면':frac8(GEO.n8).replace(/(\d+)\/(\d+)/,'$2분의 $1')}`);u.lang='ko-KR';u.rate=1.05;speechSynthesis.speak(u)}catch(e){}};
-$('snd').onclick=()=>{initAudio();AC?.resume?.();sndOn=!sndOn;$('snd').textContent=sndOn?'소리 켜짐':'소리 꺼짐';$('snd').setAttribute('aria-pressed',sndOn);if(!sndOn)try{speechSynthesis.cancel()}catch(e){}};
+const hush=()=>{SAYN++;for(const s of VSRC)try{s.stop()}catch(e){}VSRC=[];try{speechSynthesis.cancel()}catch(e){}};
+const sayKeys=()=>['K_'+GEO.kind,'T_'+tipText(S.tip),'D_'+GEO.n8];
+const say=async()=>{if(!sndOn||!$('voice').checked)return;hush();const my=SAYN;initAudio();
+ if(AC&&Object.keys(VOICE_SRC).length){const ks=sayKeys().filter(k=>VDEC[k]);await Promise.race([Promise.all(ks.map(k=>VDEC[k])),new Promise(r=>setTimeout(r,1500))]);if(my!==SAYN||!run)return;
+  let at=AC.currentTime+.05;for(const k of ks){const bf=VBUF[k];if(!bf)continue;const s=AC.createBufferSource(),v=AC.createGain();s.buffer=bf;v.gain.value=1.1;s.connect(v).connect(OUT);s.start(at);VSRC.push(s);at+=bf.duration+.12}
+  if(VSRC.length)return}
+ try{const u=new SpeechSynthesisUtterance(`${GEO.kind}. 당점 ${tipText(S.tip)}, 두께 ${GEO.n8==8?'정면':frac8(GEO.n8).replace(/(\d+)\/(\d+)/,'$2분의 $1')}`);u.lang='ko-KR';u.rate=1.05;speechSynthesis.speak(u)}catch(e){}};
+$('snd').onclick=()=>{initAudio();AC?.resume?.();sndOn=!sndOn;$('snd').textContent=sndOn?'소리 켜짐':'소리 꺼짐';$('snd').setAttribute('aria-pressed',sndOn);if(!sndOn)hush()};
 // ── 동영상 저장 (재생 화면 + 효과음을 녹화)
 $('saveV').onclick=()=>{if(REC)return;initAudio();AC?.resume?.();if(!cv.captureStream||!window.MediaRecorder){setMsg('이 브라우저는 동영상 저장을 지원하지 않습니다.');return}
  const st=cv.captureStream(30);let dest=null;if(AC){dest=AC.createMediaStreamDestination();OUT.connect(dest);dest.stream.getAudioTracks().forEach(tr=>st.addTrack(tr))}
