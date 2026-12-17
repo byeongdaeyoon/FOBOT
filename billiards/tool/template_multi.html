@@ -67,6 +67,17 @@ label.btnl input{position:absolute;width:1px;height:1px;opacity:0}label.btnl:foc
 #list li img{width:48px;height:48px;object-fit:cover;border-radius:6px;background:#000}
 #list li b{display:block;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #list li small{color:var(--mut);font-size:13px}
+.savebox{width:100%;max-width:520px;margin-top:14px;padding:12px;border-radius:12px;background:#ffffff0a;border:1px solid #ffffff1a}
+.savebox h3{margin:0 0 8px;font-size:16px}
+#saved{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:6px;max-height:340px;overflow:auto}
+#saved li{display:grid;grid-template-columns:44px minmax(0,1fr) auto auto;gap:8px;align-items:center;padding:6px 8px;border-radius:10px;background:#ffffff0d;border:1px solid transparent}
+#saved li.on{border-color:var(--red);background:#5a1a1f66}
+#saved li img{width:44px;height:60px;object-fit:cover;border-radius:6px;background:#000}
+#saved li b{display:block;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#saved li small{color:var(--mut);font-size:12px}
+#saved li button{padding:0 12px;min-height:38px}
+#saved li button.del.sure{background:var(--red);border-color:var(--red);color:#fff}
+#saved:empty::after{content:"아직 저장한 플레이가 없습니다.";color:var(--mut);font-size:13px}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -106,6 +117,9 @@ label.btnl input{position:absolute;width:1px;height:1px;opacity:0}label.btnl:foc
 <select id="recMode" aria-label="동영상 저장 범위"><option value="all">동영상: 목록 전체</option><option value="one">동영상: 지금 배치만</option></select>
 </div>
 <div id="nums" class="nums" aria-label="번호로 바로 재생"></div>
+<div class="savebox"><h3>저장한 플레이</h3>
+<div class="ctl" style="margin-top:0"><button id="savePlay" class="hot">플레이 저장하기</button><span class="help" id="saveWhere"></span></div>
+<ol id="saved" aria-label="저장한 플레이 목록"></ol></div>
 <p class="help" id="editHelp"><b>공 자리가 그림과 다르면</b> ‘공 찍어 맞추기’를 누르고 오른쪽 캡처 그림에서 흰공 → 노란공 → 빨간공 순서로 한 번씩 누르세요. 찍은 자리로 공을 놓고 경로를 다시 찾습니다. <b>경로가 그림과 다르면</b> ‘캡처대로 경로 맞추기’를 누르세요. 그래도 다르면 ‘경로 고치기’를 누르고, 겹쳐 보이는 캡처의 주황 번호 원 위로 쿠션점을 끌어 맞추세요(빈 쿠션 쪽을 누르면 점 추가, 점을 두 번 누르면 삭제). ‘경로 표시’는 캡처처럼 경로선과 번호를 늘 보여 줍니다. 배치 고치기를 누르면 먼저 캡처 그림대로 공·쿠션점을 다시 놓고, 그다음 공과 쿠션점(주황 원)을 끌어서 옮길 수 있습니다. 쿠션점은 가까운 쿠션에 자동으로 붙습니다.</p>
 </section>
 <aside>
@@ -235,7 +249,7 @@ function draw(){if(!GEO||!SIM)return;const P=GEO.P,seg=GEO.seg,tt=(t-T0)/1000,ev
  // 위 띠
  g.textAlign='left';const w1=pill(OX,22,GEO.kind,'#e8313a','#fff',28);const ttl=$('title').value.trim();if(ITEMS.length){g.font='800 28px "Gothic A1",sans-serif';g.textAlign='right';g.fillStyle='#f5c518';g.fillText(`${CUR+1} / ${ITEMS.length}`,OX+696,46);g.textAlign='left'}if(ttl){g.font='800 30px "Gothic A1",sans-serif';g.fillStyle='#f4f1e8';g.fillText(ttl,OX+w1+14,46)}
  if(TIMG.complete)g.drawImage(TIMG,OX,OY,696,1226);
- if(($('ovl').checked||editing==='path')&&WK&&BED){const[x0,y0,x1,y1]=BED,cw=(x1-x0)/4,ch=(y1-y0)/8;g.save();g.globalAlpha=editing==='path'?.7:.5;for(let i=0;i<4;i++)for(let j=0;j<8;j++){const a=PX([i,j]),b2=PX([i+1,j+1]);g.drawImage(WK.c,x0+i*cw,y0+j*ch,cw,ch,a[0],a[1],b2[0]-a[0],b2[1]-a[1])}g.restore()}
+ if(($('ovl').checked||editing==='path')&&WK&&BED&&!SAVEDPLAY){const[x0,y0,x1,y1]=BED,cw=(x1-x0)/4,ch=(y1-y0)/8;g.save();g.globalAlpha=editing==='path'?.7:.5;for(let i=0;i<4;i++)for(let j=0;j<8;j++){const a=PX([i,j]),b2=PX([i+1,j+1]);g.drawImage(WK.c,x0+i*cw,y0+j*ch,cw,ch,a[0],a[1],b2[0]-a[0],b2[1]-a[1])}g.restore()}
  const fi=t<T0?-1:Math.min(SIM.F.s.length-1,Math.floor(tt/DT)),s=fi<0?0:SIM.F.s[fi];
  g.lineJoin='round';g.lineCap='round';
  if(PSHOW||editing==='path'){const Q=[S.W,S.Y,...S.H,S.R].map(PX);g.strokeStyle='rgba(0,0,0,.35)';g.lineWidth=9;g.beginPath();Q.forEach((q,i)=>i?g.lineTo(...q):g.moveTo(...q));g.stroke();g.strokeStyle='#ff6a1a';g.lineWidth=5;g.stroke();
@@ -287,7 +301,7 @@ function play(){if(editing)setEdit(false);if(t>=END)t=0;if(t<PRE)say();run=true;
 function pause(){run=false;$('play').textContent='재생'}
 let onEnd=null,chainT=null;
 // ── 여러 장 이어서 재생
-function chainNext(force){const n=ITEMS.length;if(n<2&&!force)return;if(!$('chain').checked&&!force)return;let nx=CUR+1;if(nx>=n){if(!$('loopAll').checked)return;nx=0}
+function chainNext(force){if(SAVEDPLAY)return;const n=ITEMS.length;if(n<2&&!force)return;if(!$('chain').checked&&!force)return;let nx=CUR+1;if(nx>=n){if(!$('loopAll').checked)return;nx=0}
  clearTimeout(chainT);chainT=setTimeout(()=>{select(nx);t=0;play()},1200)}
 $('play').onclick=()=>run?pause():play();
 $('rst').onclick=()=>{t=0;draw();play()};
@@ -351,7 +365,38 @@ cv.addEventListener('pointerup',()=>{if(drag){drag=null;recompute();refreshSum()
 // ── 그림 넣기와 자동 인식
 const sc=$('src'),sg=sc.getContext('2d');let IMG=null,ROT=0,WK=null,BED=null,DET=null,bedDrag=null;
 const setMsg=h=>{$('msg').innerHTML=h};
-let ITEMS=[],CUR=-1,SEQ=0,LASTTAP=null;
+let ITEMS=[],CUR=-1,SEQ=0,LASTTAP=null,SAVEDPLAY=null;
+// ── 플레이 저장·다시 재생·삭제 (아티팩트에서는 내 계정에만, HTML 파일에서는 이 브라우저에 저장)
+const ST={kind:'mem',mem:[],db:null,uid:null,ready:null};
+const LSK='multi-billiards-saved-v1';
+ST.ready=(async()=>{try{if(window.claude?.use){const tm=new Promise(r=>setTimeout(()=>r(null),5000));const db=await Promise.race([window.claude.use('db'),tm]);const us=db?await Promise.race([window.claude.use('user'),tm]):null;const uid=us?await us.id():null;if(db&&uid){ST.kind='db';ST.db=db;ST.uid=uid;return}}}catch(e){}
+ try{localStorage.setItem(LSK+'-t','1');localStorage.removeItem(LSK+'-t');ST.kind='ls'}catch(e){ST.kind='mem'}})();
+const stPath=()=>'data/users/'+ST.uid;
+async function stList(){await ST.ready;if(ST.kind==='db'){const qs=await ST.db.collection(stPath()).get();return qs.docs.map(d=>({...d.data()})).filter(e=>e&&e.id)}
+ if(ST.kind==='ls'){try{return JSON.parse(localStorage.getItem(LSK)||'[]')}catch(e){return[]}}return ST.mem}
+async function stPut(e){await ST.ready;if(ST.kind==='db')return ST.db.doc(stPath()+'/'+e.id).set(e);if(ST.kind==='ls'){const a=await stList();a.push(e);localStorage.setItem(LSK,JSON.stringify(a));return}ST.mem.push(e)}
+async function stDel(id){await ST.ready;if(ST.kind==='db')return ST.db.doc(stPath()+'/'+id).delete();if(ST.kind==='ls'){localStorage.setItem(LSK,JSON.stringify((await stList()).filter(e=>e.id!==id)));return}ST.mem=ST.mem.filter(e=>e.id!==id)}
+let SAVED=[];
+const markSaved=()=>[...$('saved').children].forEach(li=>li.classList.toggle('on',li.dataset.id===SAVEDPLAY));
+function thumb(){const c=document.createElement('canvas');c.width=90;c.height=Math.round(90*cv.height/cv.width);const x=c.getContext('2d');const keepT=t;t=0;draw();x.drawImage(cv,0,0,c.width,c.height);t=keepT;draw();return c.toDataURL('image/jpeg',.7)}
+async function renderSaved(){let a=[];try{a=await stList()}catch(e){setMsg('저장한 플레이를 불러오지 못했습니다.')}
+ SAVED=a.sort((p,q)=>q.at-p.at);const L=$('saved');L.innerHTML='';
+ $('saveWhere').textContent=ST.kind==='db'?'내 계정에 저장됩니다':ST.kind==='ls'?'이 브라우저에 저장됩니다':'이 창을 닫으면 지워집니다';
+ SAVED.forEach(e=>{const li=document.createElement('li');li.dataset.id=e.id;const im=document.createElement('img');im.alt='';if(typeof e.thumb==='string'&&e.thumb.startsWith('data:image/'))im.src=e.thumb;
+  const d=document.createElement('div'),b=document.createElement('b'),sm=document.createElement('small');b.textContent=e.name||'플레이';sm.textContent=`${new Date(e.at).toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})} · ${e.sum||''}`;d.append(b,sm);
+  const pb=document.createElement('button');pb.textContent='재생';pb.onclick=()=>playSaved(e);
+  const db2=document.createElement('button');db2.textContent='삭제';db2.className='del';let tm=null;
+  db2.onclick=async()=>{if(!db2.classList.contains('sure')){db2.classList.add('sure');db2.textContent='정말 삭제';tm=setTimeout(()=>{db2.classList.remove('sure');db2.textContent='삭제'},3000);return}clearTimeout(tm);db2.disabled=true;
+   try{await stDel(e.id);if(SAVEDPLAY===e.id)SAVEDPLAY=null;setMsg(`‘${esc(e.name||'플레이')}’를 삭제했습니다. 새 플레이를 다시 저장할 수 있습니다.`)}catch(er){setMsg('삭제하지 못했습니다.')}renderSaved()};
+  li.append(im,d,pb,db2);L.append(li)});markSaved()}
+const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+function playSaved(e){if(REC)return;pause();clearTimeout(chainT);if(editing)setEdit(false);if(!SAVEDPLAY&&ITEMS[CUR])saveCur();
+ SAVEDPLAY=e.id;S=JSON.parse(JSON.stringify(e.S));$('title').value=e.title||'';$('kind').value=e.kind||'자동';$('pow').value=e.pow||'1';drawTip();t=0;recompute();markSaved();
+ setMsg(`저장한 플레이 ‘${esc(e.name||'플레이')}’를 재생합니다. 목록의 번호를 누르면 원래 배치로 돌아갑니다.`);play()}
+$('savePlay').onclick=async()=>{if(!GEO)return;const btn=$('savePlay');btn.disabled=true;
+ const name=($('title').value.trim()||GEO.kind);const e={id:'p'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),at:Date.now(),name,title:$('title').value,kind:$('kind').value,pow:$('pow').value,S:JSON.parse(JSON.stringify(S)),sum:`${GEO.kind} · ${GEO.order} · 두께 ${frac8(GEO.n8)}`,thumb:thumb()};
+ try{await stPut(e);SAVEDPLAY=SAVEDPLAY||null;setMsg(`‘${esc(name)}’ 플레이를 저장했습니다. 아래 ‘저장한 플레이’에서 재생하거나 삭제할 수 있습니다.`)}catch(er){setMsg('저장하지 못했습니다.')}btn.disabled=false;renderSaved()};
+setTimeout(()=>renderSaved(),0);
 const isImg=f=>f&&(f.type?.startsWith('image/')||/\.(png|jpe?g|webp|gif|bmp)$/i.test(f.name||''));
 const nat=(a,b)=>a.localeCompare(b,undefined,{numeric:true,sensitivity:'base'});
 const loadImg=f=>new Promise(r=>{const u=URL.createObjectURL(f),im=new Image();im.onload=()=>r({im,u});im.onerror=()=>r(null);im.src=u});
@@ -364,9 +409,9 @@ async function addFiles(list,sort=true,folder=false){let fs=[...list].filter(isI
 function renderList(){const L=$('list');L.innerHTML='';ITEMS.forEach((it,i)=>{const li=document.createElement('li'),n=document.createElement('span'),im=document.createElement('img'),d=document.createElement('div'),b=document.createElement('b'),sm=document.createElement('small');
  n.className='n';n.textContent=i+1;im.src=it.url;im.alt='';b.textContent=it.title||it.name;sm.textContent=it.sum||'';d.append(b,sm);li.append(n,im,d);li.className=i==CUR?'on':'';li.onclick=()=>playAt(i);L.append(li)});
  const N=$('nums');N.innerHTML='';ITEMS.forEach((it,i)=>{const b=document.createElement('button');b.textContent=i+1;b.title=it.title||it.name;b.className=i==CUR?'on':'';b.onclick=()=>playAt(i);N.append(b)})}
-function playAt(i){if(REC)return;pause();clearTimeout(chainT);select(i);t=0;play()}
+function playAt(i){if(REC)return;SAVEDPLAY=null;markSaved();pause();clearTimeout(chainT);select(i);t=0;play()}
 function saveCur(){const it=ITEMS[CUR];if(!it)return;it.title=$('title').value;it.kind=$('kind').value;it.rot=ROT;it.bed=BED&&[...BED];it.det=DET;it.msg=$('msg').innerHTML}
-function select(i){if(!ITEMS[i])return;if(CUR!==i)saveCur();CUR=i;const it=ITEMS[i];S=it.S;IMG=it.img;ROT=it.rot;$('title').value=it.title;$('kind').value=it.kind;
+function select(i){if(!ITEMS[i])return;if(SAVEDPLAY){SAVEDPLAY=null;markSaved()}else if(CUR!==i)saveCur();CUR=i;const it=ITEMS[i];S=it.S;IMG=it.img;ROT=it.rot;$('title').value=it.title;$('kind').value=it.kind;
  if(it.bed){prepare(false,false);BED=[...it.bed];DET=it.det;drawSrc();setMsg(it.msg);t=0;recompute()}else{prepare(true);saveCur()}
  it.sum=`${GEO.kind} · ${GEO.order} · 두께 ${frac8(GEO.n8)}`;drawTip();renderList();$('list').children[i]?.scrollIntoView({block:'nearest'})}
 $('file').onchange=e=>{const fl=[...e.target.files];e.target.value='';addFiles(fl)};
@@ -399,7 +444,7 @@ function morph(m,w,h,k,erode){const o=new Uint8Array(w*h),t2=new Uint8Array(w*h)
  for(let x=0;x<w;x++){let c=0;for(let y=-k;y<h+k;y++){if(y+k<h&&y+k>=0)c+=t2[(y+k)*w+x];const yo=y-k-1;if(yo>=0)c-=t2[yo*w+x];if(y>=0&&y<h){const n=Math.min(h-1,y+k)-Math.max(0,y-k)+1;o[y*w+x]=erode?(c>=n?1:0):(c>0?1:0)}}}return o}
 function blobs(m,w,h){const lab=new Int32Array(w*h),out=[];let id=0;const st=new Int32Array(w*h);
  for(let i=0;i<w*h;i++){if(!m[i]||lab[i])continue;id++;let sp=0,n=0,sx=0,sy=0,a=1e9,b=-1,c=1e9,e=-1;st[sp++]=i;lab[i]=id;while(sp){const j=st[--sp],x=j%w,y=(j/w)|0;n++;sx+=x;sy+=y;if(x<a)a=x;if(x>b)b=x;if(y<c)c=y;if(y>e)e=y;for(const q of[j-1,j+1,j-w,j+w]){if(q<0||q>=w*h||lab[q]||!m[q])continue;if((q==j-1&&x==0)||(q==j+1&&x==w-1))continue;lab[q]=id;st[sp++]=q}}const bw2=b-a+1,bh2=e-c+1,fill=n/(bw2*bh2),asp=bw2/bh2;out.push({n,x:sx/n,y:sy/n,round:fill>.55&&fill<.97&&asp>.6&&asp<1.65})}return out}
-function detect(pathOnly,forced){if(!WK)return;const keep=pathOnly?{W:S.W,Y:S.Y,R:S.R,swap:S.swap}:null;const{w,h,d}=WK,[x0,y0,x1,y1]=BED,bw=x1-x0,bh=y1-y0,N=w*h;
+function detect(pathOnly,forced){if(!WK)return;if(SAVEDPLAY){SAVEDPLAY=null;markSaved();const it=ITEMS[CUR];if(it){S=it.S;$('title').value=it.title;$('kind').value=it.kind}}const keep=pathOnly?{W:S.W,Y:S.Y,R:S.R,swap:S.swap}:null;const{w,h,d}=WK,[x0,y0,x1,y1]=BED,bw=x1-x0,bh=y1-y0,N=w*h;
  const hue=(i,f)=>f(d[i],d[i+1],d[i+2]);
  const BC=bedColor(),notBed=(r,g2,b)=>Math.abs(r-BC[0])+Math.abs(g2-BC[1])+Math.abs(b-BC[2])>60;
  const hsv=(r,g2,b)=>{const M=Math.max(r,g2,b),m=Math.min(r,g2,b),c=M-m;let hh=0;if(c){hh=M==r?((g2-b)/c+6)%6:M==g2?(b-r)/c+2:(r-g2)/c+4}return[hh*60,M?c/M:0,M/255]};
