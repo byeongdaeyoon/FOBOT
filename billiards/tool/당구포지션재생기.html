@@ -266,8 +266,11 @@ $('saveV').onclick=()=>{if(REC)return;initAudio();AC?.resume?.();if(!cv.captureS
  const mt=['video/mp4;codecs=avc1,mp4a','video/mp4','video/webm;codecs=vp9,opus','video/webm'].find(m=>MediaRecorder.isTypeSupported(m))||'';
  const chunks=[];try{REC=new MediaRecorder(st,mt?{mimeType:mt,videoBitsPerSecond:6e6}:{})}catch(e){setMsg('동영상 저장을 시작하지 못했습니다.');return}
  REC.ondataavailable=e=>e.data.size&&chunks.push(e.data);
- REC.onstop=()=>{const ext=mt.includes('mp4')?'mp4':'webm',blob=new Blob(chunks,{type:mt||'video/webm'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`${($('title').value.trim()||GEO.kind).replace(/[^\p{L}\p{N}]+/gu,'')}_재생.${ext}`;document.body.append(a);a.click();a.remove();
-  if(dest)try{OUT.disconnect(dest)}catch(e){}REC=null;$('rec').style.display='none';$('saveV').disabled=false;setMsg(`동영상(${ext})을 저장했습니다. 내려받기가 막힌 화면이면 HTML 파일을 내 컴퓨터에서 직접 열어 주세요.`)};
+ REC.onstop=async()=>{const ext=mt.includes('mp4')?'mp4':'webm',blob=new Blob(chunks,{type:mt||'video/webm'}),name=`${($('title').value.trim()||GEO.kind).replace(/[^\p{L}\p{N}]+/gu,'')}_재생.${ext}`;
+  let dl=null,ok=true;try{dl=window.claude?.use?await Promise.race([window.claude.use('downloads'),new Promise(r=>setTimeout(()=>r(null),3000))]):null}catch(e){}
+  if(dl){try{await dl.save({filename:name,data:blob})}catch(e){ok=false;setMsg(e?.code==='declined'?'동영상 저장을 취소했습니다.':'이 화면에서는 동영상을 저장할 수 없습니다. HTML 파일을 내 컴퓨터에서 열어 주세요.')}}
+  else{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.append(a);a.click();a.remove()}
+  if(dest)try{OUT.disconnect(dest)}catch(e){}REC=null;$('rec').style.display='none';$('saveV').disabled=false;if(ok)setMsg(`동영상(${ext})을 저장했습니다.`)};
  $('rec').style.display='inline';$('saveV').disabled=true;spd=1;$('spd').value='1';
  const keep=setInterval(()=>{if(!run&&REC&&t<END)draw()},1000/30);
  onEnd=()=>{setTimeout(()=>{clearInterval(keep);REC&&REC.state!=='inactive'&&REC.stop();onEnd=null},600)};
