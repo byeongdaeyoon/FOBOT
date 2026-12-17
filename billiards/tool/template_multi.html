@@ -166,6 +166,7 @@ details.tips{margin-top:8px;color:var(--mut)}details.tips summary{cursor:pointer
 <div class="ctl"><button id="edit" aria-pressed="false">배치 고치기</button>
 <button id="pedit" aria-pressed="false">경로 고치기</button>
 <button id="pshow" aria-pressed="false">경로 표시</button>
+<button id="bfit" class="hot">캡처대로 공 배치 맞추기</button>
 <button id="pfit" class="hot">캡처대로 경로 맞추기</button>
 <button id="pick2" class="hot">공 찍어 맞추기</button>
 <button id="addH">쿠션점 추가</button>
@@ -569,6 +570,10 @@ const sPos=e=>{const r=sc.getBoundingClientRect();return[(e.clientX-r.left)/r.wi
 let PICK=null;const PN=[['W','흰공(백색공)'],['Y','노란공(황색공)'],['R','빨간공(적색공)']];
 const pickMsg=()=>setMsg(`<b>공 찍어 맞추기:</b> 오른쪽 캡처 그림에서 <b>${PN[PICK.length][1]}</b>을 누르세요. (${PICK.length+1}/3)`);
 $('pick2').onclick=()=>$('pick').click();
+// 캡처대로 공 배치 맞추기: 캡처 그림에서 흰공·노란공·빨간공 자리를 다시 읽어 그대로 놓고 경로도 다시 찾음
+$('bfit').onclick=()=>{if(!WK){setMsg('먼저 캡처 그림을 넣거나 위의 캡처 번호를 누르세요.');return}pause();clearTimeout(chainT);if(editing)setEdit(false);SHOT=false;setShoot();detect();t=0;draw();
+ const f=DET?.found||{},miss=['W','Y','R'].filter(k=>!f[k]).map(k=>NM[k.toLowerCase()]);
+ setMsg((miss.length?`<b>${miss.join('·')}을 캡처에서 못 찾았습니다.</b> ‘공 찍어 맞추기’로 직접 찍어 주세요. `:'<b>캡처 그림대로 공 3개를 다시 놓았습니다.</b> ')+$('msg').innerHTML)};
 $('pick').onclick=()=>{if(!WK)return;if(PICK){PICK=null;$('pick').classList.remove('on');sc.classList.remove('pick');setMsg('공 찍어 맞추기를 그만뒀습니다.');drawSrc();return}
  pause();if(editing)setEdit(false);PICK=[];$('pick').classList.add('on');sc.classList.add('pick');sc.scrollIntoView({block:'nearest'});pickMsg()};
 sc.addEventListener('pointerdown',e=>{if(!WK)return;
