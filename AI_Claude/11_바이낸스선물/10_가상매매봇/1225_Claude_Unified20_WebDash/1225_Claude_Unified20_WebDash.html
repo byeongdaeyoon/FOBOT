@@ -11,7 +11,10 @@
   - 시장 판단 = BTC 4시간봉 + 1시간봉 / 진입 = 15분봉(대부분) 또는 1시간봉(일부 트랙)
   - 자본 트랙당 10,000 USDT, 레버리지 10배, 1건 명목 5,000 USDT(증거금 500)
   - 손익구조: 손실 1번 < 이익 1번. 손절 1R(1.5xATR, 0.5~3%) / 이익은 2R 이상(TP) 또는 계단고정(+2R->+1R, +3R->+2R)+트레일로 크게.
-  - 저장: localhost 서버로 열면 data\ 폴더에 CSV 자동 저장, 파일로 열면 [폴더 연결] 또는 다운로드.
+  - 실행: 이 HTML 파일을 엣지/크롬으로 더블클릭해 열면 끝 (설치·서버 필요 없음).
+  - 저장: 처음 한 번 [저장 폴더 연결] -> 이 HTML이 있는 폴더 선택 -> 그 안 data\ 에 CSV 자동 저장.
+          브라우저를 껐다 켜면 [폴더 다시 허락] 한 번 클릭. 연결 안 하면 [CSV 받기]로 내려받기.
+  - 보조: 바이낸스 직접 연결이 막히면 1225_START_Server_Backup.bat (PowerShell 로컬 서버)로 여세요.
 -->
 <style>
 :root{--bg:#0d1117;--pn:#161b22;--bd:#30363d;--tx:#c9d1d9;--mu:#8b949e;--g:#3fb950;--r:#f85149;--y:#d29922;--b:#58a6ff;--w:#e6edf3}
@@ -49,6 +52,8 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 .side{display:grid;gap:8px;align-content:start}
 .kv{display:grid;grid-template-columns:auto 1fr 1fr;gap:1px 8px}
 .kv div:nth-child(3n+2),.kv div:nth-child(3n){text-align:right}
+.guide{background:#1f6feb1a;border:1px solid #1f6feb88;color:var(--w);padding:8px 12px;margin:8px 8px 0;border-radius:6px;display:none;line-height:1.7}
+.guide button{background:#1f6feb;color:#fff;border-color:#1f6feb;font-weight:700;padding:4px 14px}
 .ban{background:#f851491f;border:1px solid #f8514966;color:var(--r);padding:5px 10px;margin:8px 8px 0;border-radius:6px;display:none}
 .foot{padding:6px 10px;color:var(--mu);border-top:1px solid var(--bd);font-size:11px}
 select{background:#0d1117;color:var(--tx);border:1px solid var(--bd);border-radius:4px;font:inherit}
@@ -66,12 +71,13 @@ select{background:#0d1117;color:var(--tx);border:1px solid var(--bd);border-radi
   <span class="sp"></span>
   <span id="api" class="mu"></span>
   <span id="store" class="badge y">저장: 미연결</span>
-  <button id="bFolder">폴더 연결</button>
+  <button id="bFolder">저장 폴더 연결</button>
   <button id="bPause">신규진입 중단</button>
   <button id="bBT">백테스트</button>
   <button id="bDL">CSV 받기</button>
   <button id="bReset" class="warn">초기화</button>
 </div>
+<div id="guide" class="guide"></div>
 <div id="ban" class="ban"></div>
 <div class="wrap">
  <div class="main">
@@ -415,19 +421,27 @@ const COLS = {
 };
 const csvCell = (v) => { if (v == null) return ""; if (typeof v === "number") v = isFinite(v) ? +v.toFixed(6) : ""; v = String(v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
 const csvLine = (o, cols) => cols.map(c => csvCell(o[c])).join(",") + "\n";
-const STORE = { mode: VIA_SERVER ? "server" : "none", dir: null, mem: { trades: [], signals: [], events: [] }, ok: 0, fail: 0, last: "" };
+const STORE = { mode: VIA_SERVER ? "server" : "none", dir: null, mem: { trades: [], signals: [], events: [] }, ok: 0, fail: 0, last: "", rootName: "" };
 async function idb(op, val) {
-  return new Promise((res) => { const rq = indexedDB.open("u20db", 1); rq.onupgradeneeded = () => rq.result.createObjectStore("kv");
-    rq.onsuccess = () => { const tx = rq.result.transaction("kv", op ? "readwrite" : "readonly"), st = tx.objectStore("kv"); const r = op ? st.put(val, "dir") : st.get("dir"); r.onsuccess = () => res(r.result); r.onerror = () => res(null); }; rq.onerror = () => res(null); });
+  // 연결한 폴더를 기억 (파일로 열면 브라우저가 막을 수 있음 → 그때는 기억 없이 진행)
+  const job = new Promise((res) => {
+    let rq; try { rq = indexedDB.open("u20db", 1); } catch (e) { return res(null); }
+    rq.onupgradeneeded = () => rq.result.createObjectStore("kv");
+    rq.onsuccess = () => { try { const tx = rq.result.transaction("kv", op ? "readwrite" : "readonly"), st = tx.objectStore("kv"); const r = op ? st.put(val, "dir") : st.get("dir"); r.onsuccess = () => res(r.result); r.onerror = () => res(null); } catch (e) { res(null); } };
+    rq.onerror = () => res(null); rq.onblocked = () => res(null);
+  });
+  return Promise.race([job, new Promise(r => setTimeout(() => r(null), 3000))]);
 }
 async function connectFolder() {
   if (!window.showDirectoryPicker) { alert("이 브라우저는 폴더 연결을 지원하지 않습니다. 엣지/크롬을 쓰거나 START bat(로컬 서버)로 여세요."); return; }
-  try { const root = await showDirectoryPicker({ mode: "readwrite" }); STORE.dir = await root.getDirectoryHandle("data", { create: true }); await idb(true, root); STORE.mode = "fsapi"; evt("폴더 연결: " + root.name + "\\data"); flushAll(); } catch (e) { evt("폴더 연결 취소/실패: " + e.message); }
+  try { const root = await showDirectoryPicker({ id: "u20", mode: "readwrite" }); STORE.dir = await root.getDirectoryHandle("data", { create: true }); STORE.rootName = root.name; try { await idb(true, root); } catch (e) { } STORE.mode = "fsapi"; evt("저장 폴더 연결: " + root.name + "\\data"); await syncTrades(); flushAll(); } catch (e) { evt("폴더 연결 취소/실패: " + e.message); }
+  renderAll();
 }
 async function restoreFolder() {
   if (VIA_SERVER || !window.showDirectoryPicker) return;
-  const root = await idb(false); if (!root) return;
-  if ((await root.queryPermission({ mode: "readwrite" })) === "granted") { STORE.dir = await root.getDirectoryHandle("data", { create: true }); STORE.mode = "fsapi"; }
+  let root = null; try { root = await idb(false); } catch (e) { } if (!root) return;
+  STORE.rootName = root.name;
+  if ((await root.queryPermission({ mode: "readwrite" })) === "granted") { STORE.dir = await root.getDirectoryHandle("data", { create: true }); STORE.mode = "fsapi"; await syncTrades(); }
   else { STORE.pendingRoot = root; document.getElementById("bFolder").textContent = "폴더 다시 허락"; }
 }
 async function writeFile(name, text, append, retry) {
@@ -453,6 +467,7 @@ async function writeFile(name, text, append, retry) {
 const HDR_DONE = {};
 async function appendRows(kind, rows) {
   if (!rows.length) return;
+  if (kind === "trades") { STORE.mem.trades.push(...rows); if (STORE.mode !== "none") await syncTrades(); return; }
   STORE.mem[kind].push(...rows); if (STORE.mem[kind].length > 50000) STORE.mem[kind].splice(0, 10000);
   let text = rows.map(r => csvLine(r, COLS[kind])).join("");
   if (STORE.mode === "none") return;
@@ -460,6 +475,14 @@ async function appendRows(kind, rows) {
   await writeFile(kind + ".csv", text, true);
 }
 async function flushAll() { await writeSnapshots(); }
+// 폴더가 연결 안 된 동안 청산된 거래를 trades.csv 에 채워 넣음 (빠짐·중복 없이)
+let SYNC = Promise.resolve();
+function syncTrades() { SYNC = SYNC.then(syncTrades1, syncTrades1); return SYNC; }   // 한 번에 하나씩 (중복 줄 방지)
+async function syncTrades1() {
+  const S = APP.S, from = S.tradesSaved || 0; if (from >= S.trades.length) return;
+  const rows = S.trades.slice(from), text = "__HDR__" + COLS.trades.join(",") + "\n" + rows.map(r => csvLine(r, COLS.trades)).join("");
+  if (await writeFile("trades.csv", text, true)) { S.tradesSaved = S.trades.length; HDR_DONE.trades = 1; save(); }
+}
 
 // ═══════════════════════ 실시간 앱 ═══════════════════════
 const APP = { S: null, syms: [], vol: {}, k15: {}, k1h: {}, b4h: null, price: {}, regime: btcRegime(null, null), next15: 0, next1h: 0, scanning: false, status: "준비", tab: "track", page: 0, filt: { tid: "", side: "", reason: "" }, bt: null, lastSave: 0, lastSnap: 0, nowFn: () => Date.now() };
@@ -564,7 +587,7 @@ async function tick() {
       } finally { APP.scanning = false; }
     }
     banner(Date.now() < NET.ban ? "■ " + NET.msg : "");
-  } catch (e) { APP.status = "오류: " + e.message; if (/Failed to fetch|NetworkError|CORS/i.test(e.message) && !VIA_SERVER) banner("바이낸스 직접 연결 실패(CORS/네트워크). 1225_START bat(로컬 서버)로 다시 여세요."); }
+  } catch (e) { APP.status = "오류: " + e.message; if (/Failed to fetch|NetworkError|CORS/i.test(e.message) && !VIA_SERVER) banner("바이낸스 연결 실패 — 인터넷을 확인하세요. 계속 안 되면 같은 폴더의 1225_START_Server_Backup.bat(보조 서버)로 여세요."); }
   if (now - APP.lastSnap > 60e3) { APP.lastSnap = now; writeSnapshots(); }
 }
 
@@ -577,7 +600,7 @@ function renderAll() {
   $("clock").textContent = "한국시간 " + new Date(now + KST_OFF).toISOString().slice(0, 19).replace("T", " ");
   $("tick").textContent = APP.status;
   $("api").textContent = `API 무게 ${NET.weight || NET.self || 0}/2400 · 호출 ${NET.calls} · 오류 ${NET.err}` + (["BTCUSDT", "ETHUSDT", "SOLUSDT", "XRPUSDT"].map(s => APP.price[s] ? ` · ${s.replace("USDT", "")} ${APP.price[s]}` : "").join(""));
-  $("store").textContent = STORE.mode === "server" ? `저장: data\\ 자동 (${STORE.ok}회${STORE.fail ? ", 실패 " + STORE.fail : ""})` : STORE.mode === "fsapi" ? `저장: 연결폴더\\data (${STORE.ok}회)` : "저장: 미연결 (CSV 받기 사용)";
+  $("store").textContent = STORE.mode === "server" ? `저장: data\\ 자동 (${STORE.ok}회${STORE.fail ? ", 실패 " + STORE.fail : ""})` : STORE.mode === "fsapi" ? `저장: ${STORE.rootName || ""}\\data 자동 (${STORE.ok}회${STORE.fail ? ", 실패 " + STORE.fail : ""})` : "저장: 미연결 (폴더 연결 필요)";
   $("store").className = "badge " + (STORE.mode === "none" || STORE.fail ? "y" : "g");
   $("bPause").textContent = S.paused ? "신규진입 재개" : "신규진입 중단"; $("bPause").className = S.paused ? "on" : "";
   // BTC
@@ -600,9 +623,18 @@ function renderAll() {
    <div><small>손익비 RR</small><span class="big ${st.rr >= 1.5 ? "g" : "r"}">${isFinite(st.rr) ? st.rr.toFixed(2) : "N/A"}</span></div>
    <div><small>승률 (본전 ${f(st.be, 1)}%)</small><span class="big ${st.win > st.be ? "g" : "r"}">${isFinite(st.win) ? st.win.toFixed(2) + "%" : "N/A"}</span></div></div>
    <div class="mu" style="margin-top:5px">청산 ${st.n}건 · EV ${f(st.evR)}R · PF ${f(st.pf)} · 실현 ${f(st.pnl)} USDT · 보유 ${S.pos.length}건 평균 ${hold.length ? f(hold.reduce((a, b) => a + b, 0) / hold.length) + "%" : "N/A"}<br>판정: 30건 미만 보류 / EV&gt;0·RR≥1.5 합격 / +EV≥1%·RR≥2·PF≥1.5 우수. 승률은 본전승률(1÷(1+RR))보다 높으면 녹색.</div>`;
-  renderGroups(); renderSide(); renderTab(); renderSelf();
+  renderGuide(); renderGroups(); renderSide(); renderTab(); renderSelf();
   $("pEv").innerHTML = S.events.slice(0, 60).map(e => `<div><span class="mu">${e.time}</span> ${esc(e.msg)}</div>`).join("");
   $("foot").innerHTML = `${FILE} · 연결: ${VIA_SERVER ? "로컬 서버 프록시 (localhost)" : "바이낸스 직접"} · 마지막 저장 ${STORE.last || "-"}${STORE.err ? " · <span class='r'>저장오류 " + esc(STORE.err) + "</span>" : ""} · 상태는 브라우저에 저장되어 다시 열어도 이어집니다 · 수익을 보장하지 않습니다(비용 제외 성적이라 실거래는 더 나쁨)`;
+}
+function renderGuide() {
+  const g = $("guide"); let h = "";
+  if (!VIA_SERVER && STORE.mode !== "fsapi") {
+    if (!window.showDirectoryPicker) h = `이 브라우저는 폴더 저장을 지원하지 않습니다 → <b>엣지</b> 또는 <b>크롬</b>으로 이 HTML을 여세요. (지금은 [CSV 받기]로만 저장)`;
+    else if (STORE.pendingRoot) h = `브라우저를 다시 켜서 저장 권한이 풀렸습니다 → <button data-act="folder">폴더 다시 허락</button> (${esc(STORE.rootName || "")}\\data 에 이어서 저장)`;
+    else h = `<b>열 때마다 한 번:</b> <button data-act="folder">저장 폴더 연결</button> → 이 HTML이 있는 폴더(<b>1225_Claude_Unified20_WebDash</b>)를 고르고 [파일 보기]·[변경 내용 저장] 허용 → 그 안 <b>data\\</b> 폴더에 CSV 5종이 자동 저장됩니다. (연결 전 청산 거래도 빠짐없이 채워 넣음)<br><span class="mu">탭은 켜 두세요(최소화 가능). 엣지는 설정 → 시스템 및 성능 → 절전 탭 예외에 이 파일을 넣으세요. 기록은 브라우저에 남아 다시 열면 이어집니다.</span>`;
+  }
+  g.style.display = h ? "block" : "none"; if (g.dataset.h !== h) { g.innerHTML = h; g.dataset.h = h; }
 }
 function grpStats(ids) {
   const S = APP.S, tr = S.trades.filter(t => ids.includes(t.tid)), ps = S.pos.filter(p => ids.includes(p.tid)), hr = ps.map(holdROI);
@@ -806,7 +838,7 @@ function bind() {
     if (b.dataset.tab) { APP.tab = b.dataset.tab; APP.page = 0; renderTab(true); }
     if (b.dataset.pg) { APP.page = Math.max(0, APP.page + +b.dataset.pg); renderTab(true); }
     if (b.id === "bPause") { APP.S.paused = !APP.S.paused; evt(APP.S.paused ? "신규진입 중단 (보유는 계속 관리)" : "신규진입 재개"); save(); renderAll(); }
-    if (b.id === "bFolder") { if (STORE.pendingRoot) STORE.pendingRoot.requestPermission({ mode: "readwrite" }).then(async (r) => { if (r === "granted") { STORE.dir = await STORE.pendingRoot.getDirectoryHandle("data", { create: true }); STORE.mode = "fsapi"; } renderAll(); }); else connectFolder(); }
+    if (b.id === "bFolder" || b.dataset.act === "folder") { if (STORE.pendingRoot) STORE.pendingRoot.requestPermission({ mode: "readwrite" }).then(async (r) => { if (r === "granted") { STORE.dir = await STORE.pendingRoot.getDirectoryHandle("data", { create: true }); STORE.mode = "fsapi"; STORE.pendingRoot = null; $("bFolder").textContent = "저장 폴더 연결"; evt("저장 폴더 다시 허락"); await syncTrades(); flushAll(); } renderAll(); }); else connectFolder(); }
     if (b.id === "bBT") runBacktest();
     if (b.id === "bDL") downloadCSV();
     if (b.id === "bReset" && confirm("보유·청산 기록을 모두 지우고 새로 시작할까요? (CSV 파일은 지우지 않습니다)")) { localStorage.removeItem(LS); APP.S = newState(); APP.S.start = APP.nowFn(); evt("초기화"); save(); renderAll(); }
@@ -820,7 +852,11 @@ async function init() {
   renderAll();
   if (window.__TEST__) return;   // 자체시험용
   setInterval(renderAll, 2000);
-  const loop = async () => { await tick(); setTimeout(loop, CFG.PRICE_SEC * 1000); }; loop();
+  // 탭이 뒤에 있어도 느려지지 않게 워커 타이머 사용 (안 되면 일반 타이머)
+  let busy = false; const run = async () => { if (busy) return; busy = true; try { await tick(); } finally { busy = false; } };
+  try { const w = new Worker(URL.createObjectURL(new Blob([`setInterval(()=>postMessage(0),${CFG.PRICE_SEC * 1000})`], { type: "text/javascript" }))); w.onmessage = run; }
+  catch (e) { setInterval(run, CFG.PRICE_SEC * 1000); }
+  run();
   window.addEventListener("beforeunload", save);
 }
 window.U20 = { APP, CFG, TRACKS, GROUPS, newState, tryEnter, onBar, onPrice, closePos, stats, backtestCore, btRows, btSummaryCSV, indicators, tick, scan, renderAll, writeSnapshots, STORE, NET };

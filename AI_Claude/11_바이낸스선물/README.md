@@ -15,4 +15,4 @@
 
 ## 현재 기준 봇
 `10_가상매매봇\1225_Claude_Unified20_WebDash` — 4그룹 19전략 + 무작위 대조군 = 20트랙 HTML 웹대시보드.
-실행: `00_실행센터\1225_START_U20_WebDash.bat` → 브라우저 `http://localhost:8824/` 자동 열림. 파이썬 필요 없음(윈도 PowerShell).
+실행: 봇 폴더의 `1225_Claude_Unified20_WebDash.html` 을 엣지/크롬으로 열기 (또는 `00_실행센터\1225_START_U20_WebDash.bat`). 서버·파이썬 필요 없음. 열 때마다 [저장 폴더 연결] 한 번.
