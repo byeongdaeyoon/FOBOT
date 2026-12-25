@@ -1,0 +1,830 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>1225_Claude_Unified20_WebDash</title>
+<!--
+  1225 Claude 통합 선물 가상매매 웹대시보드 (4그룹 + 대조군, 20트랙)
+  - 가상매매 전용: 실주문 없음, API 키 없음. 바이낸스 공개 시세만 읽음.
+  - 손익 = 순수 진입가 -> 청산가 (수수료·펀딩비·슬리피지 제외). 화면에 '비용 제외' 표시.
+  - 시장 판단 = BTC 4시간봉 + 1시간봉 / 진입 = 15분봉(대부분) 또는 1시간봉(일부 트랙)
+  - 자본 트랙당 10,000 USDT, 레버리지 10배, 1건 명목 5,000 USDT(증거금 500)
+  - 손익구조: 손실 1번 < 이익 1번. 손절 1R(1.5xATR, 0.5~3%) / 이익은 2R 이상(TP) 또는 계단고정(+2R->+1R, +3R->+2R)+트레일로 크게.
+  - 저장: localhost 서버로 열면 data\ 폴더에 CSV 자동 저장, 파일로 열면 [폴더 연결] 또는 다운로드.
+-->
+<style>
+:root{--bg:#0d1117;--pn:#161b22;--bd:#30363d;--tx:#c9d1d9;--mu:#8b949e;--g:#3fb950;--r:#f85149;--y:#d29922;--b:#58a6ff;--w:#e6edf3}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:12px/1.45 "Malgun Gothic","Segoe UI",sans-serif}
+.top{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:6px 10px;border-bottom:1px solid var(--bd);background:#0b0f14;position:sticky;top:0;z-index:5}
+.top b{color:var(--w)}
+.badge{padding:1px 7px;border-radius:9px;background:#1f6feb33;color:var(--b);border:1px solid #1f6feb66;font-size:11px}
+.badge.y{background:#d2992233;color:var(--y);border-color:#d2992266}
+.badge.r{background:#f8514933;color:var(--r);border-color:#f8514966}
+.badge.g{background:#3fb95033;color:var(--g);border-color:#3fb95066}
+.sp{flex:1}
+button{background:#21262d;color:var(--tx);border:1px solid var(--bd);border-radius:5px;padding:3px 9px;cursor:pointer;font:inherit}
+button:hover{border-color:var(--b)}
+button.on{background:#1f6feb;color:#fff;border-color:#1f6feb}
+button.warn{border-color:var(--r);color:var(--r)}
+.wrap{display:grid;grid-template-columns:1fr 330px;gap:8px;padding:8px}
+.main{display:grid;gap:8px;min-width:0}
+.row{display:grid;gap:8px;grid-template-columns:1fr 1fr 1.2fr}
+.pn{background:var(--pn);border:1px solid var(--bd);border-radius:7px;padding:8px 10px;min-width:0}
+.pn h3{margin:0 0 6px;font-size:12px;color:var(--mu);font-weight:600}
+.big{font-size:26px;font-weight:700}
+.kp{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.kp div{background:#0d1117;border:1px solid var(--bd);border-radius:6px;padding:6px;text-align:center}
+.kp small{color:var(--mu);display:block}
+table{width:100%;border-collapse:collapse}
+th,td{padding:2px 5px;text-align:left;white-space:nowrap;border-bottom:1px solid #21262d}
+th{color:var(--mu);font-weight:600;position:sticky;top:0;background:var(--pn)}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+.g{color:var(--g)}.r{color:var(--r)}.y{color:var(--y)}.mu{color:var(--mu)}.b{color:var(--b)}.w{color:var(--w)}
+.bar{height:6px;background:#21262d;border-radius:3px;overflow:hidden;margin:2px 0 5px}
+.bar i{display:block;height:100%;background:var(--g)}
+.tabs{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px}
+.scroll{max-height:460px;overflow:auto}
+.side{display:grid;gap:8px;align-content:start}
+.kv{display:grid;grid-template-columns:auto 1fr 1fr;gap:1px 8px}
+.kv div:nth-child(3n+2),.kv div:nth-child(3n){text-align:right}
+.ban{background:#f851491f;border:1px solid #f8514966;color:var(--r);padding:5px 10px;margin:8px 8px 0;border-radius:6px;display:none}
+.foot{padding:6px 10px;color:var(--mu);border-top:1px solid var(--bd);font-size:11px}
+select{background:#0d1117;color:var(--tx);border:1px solid var(--bd);border-radius:4px;font:inherit}
+.grp td{background:#1f6feb14;font-weight:600}
+@media(max-width:1300px){.wrap{grid-template-columns:1fr}.row{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="top">
+  <b id="fname">1225_Claude_Unified20_WebDash.html</b>
+  <span class="badge">가상매매 전용 · 실주문 없음</span>
+  <span class="badge y">비용 제외(순수 진입→청산)</span>
+  <span id="clock" class="mu"></span>
+  <span id="tick" class="mu"></span>
+  <span class="sp"></span>
+  <span id="api" class="mu"></span>
+  <span id="store" class="badge y">저장: 미연결</span>
+  <button id="bFolder">폴더 연결</button>
+  <button id="bPause">신규진입 중단</button>
+  <button id="bBT">백테스트</button>
+  <button id="bDL">CSV 받기</button>
+  <button id="bReset" class="warn">초기화</button>
+</div>
+<div id="ban" class="ban"></div>
+<div class="wrap">
+ <div class="main">
+  <div class="row">
+   <div class="pn"><h3>BTC 장세 (완성봉 기준 · 4H+1H)</h3><div id="pBTC"></div></div>
+   <div class="pn"><h3>오늘 진입 — 그룹별 목표 (트랙당 하루 10종목)</h3><div id="pToday"></div></div>
+   <div class="pn"><h3 id="hCore">핵심 3지표 — 전체 트랙 청산 기준 (비용 제외)</h3><div id="pCore"></div></div>
+  </div>
+  <div class="pn"><h3>그룹 비교 — 핵심 3: EV% · RR · 승률 (청산) + 보유평균 · 청산평균</h3><div id="pGroup"></div></div>
+  <div class="pn">
+   <div class="tabs" id="tabs"></div>
+   <div id="pTab"></div>
+  </div>
+ </div>
+ <div class="side">
+  <div class="pn"><h3>전체 요약 — 20트랙 합산</h3><div id="pSum"></div></div>
+  <div class="pn"><h3>AI 셀프분석 (후보만, 매매조건 자동 변경 없음)</h3><div id="pSelf"></div></div>
+  <div class="pn"><h3>최근 이벤트</h3><div id="pEv" class="scroll" style="max-height:260px"></div></div>
+ </div>
+</div>
+<div class="foot" id="foot"></div>
+
+<script>
+"use strict";
+// ═══════════════════════ 설정 ═══════════════════════
+const FILE = "1225_Claude_Unified20_WebDash.html";
+const CFG = {
+  CAPITAL: 10000,        // 트랙당 가상 자본 USDT
+  LEV: 10,               // 레버리지 (ROI% = 가격% x 10)
+  NOTIONAL: 5000,        // 1건 명목 USDT (증거금 500)
+  UNIVERSE: 100,         // 거래대금 상위 종목 수
+  MAX_OPEN: 10,          // 트랙별 동시 보유 상한
+  PER_SCAN: 1,           // 트랙별 스캔 1회 최대 진입 (1225 백테스트: 2건이면 하루 21건으로 과다)
+  GAP_MIN: 90,           // 트랙별 진입 간격(분) — 90분이면 트랙당 하루 약 10건 (60분 21건 / 120분 8.5건)
+  COOL_SL_MIN: 120,      // 손절 종목 재진입 금지(분)
+  DAY_TARGET: 10,        // 트랙당 하루 목표 진입 수
+  SL_ATR: 1.5,           // 손절 = 1.5 x ATR14
+  SL_MIN: 0.5, SL_MAX: 3.0,   // 손절 가격% 범위 (3% 초과면 진입 안 함 = ROI -30 상한)
+  STEP1: [2.0, 1.0],     // +2R 도달 -> 손절을 +1R로 (변경 전 +1.5R->+0.5R: 큰 승을 깎아 평균이익 1.58R -> 변경 후 2.03R)
+  STEP2: [3.0, 2.0],     // +3R 도달 -> +2R 고정 (변경 전 +2.5R->+1.5R)
+  TRAIL_START: 2.0, TRAIL_ATR: 1.5,  // 추세형: +2R부터 최고가 대비 1.5ATR 트레일
+  MR_TP: 2.0,            // 평균회귀형 고정 TP 2R
+  TIME_BARS: { TREND: 16, MR: 12 },  // 시간손절: N봉 안에 +0.5R 미도달
+  TIME_MIN_R: 0.5,
+  MAX_HOLD_H: 48,        // 최대 보유
+  BTC_ALIGN: true,       // BTC 상승=롱만, 하락=숏만, 중립=양방향
+  SCAN_DELAY_S: 25,      // 봉 마감 후 대기(초)
+  PRICE_SEC: 10,         // 현재가 갱신 주기(초)
+};
+const TF_MS = { "15m": 900e3, "1h": 3600e3, "4h": 14400e3 };
+const KST_OFF = 9 * 3600e3;
+
+// ═══════════════════════ 지표 ═══════════════════════
+const N = (x) => (x == null || !isFinite(x)) ? NaN : x;
+function ema(a, n) { const k = 2 / (n + 1), o = new Array(a.length); let p = a[0]; for (let i = 0; i < a.length; i++) { p = i ? a[i] * k + p * (1 - k) : a[0]; o[i] = p; } return o; }
+function sma(a, n) { const o = new Array(a.length).fill(NaN); let s = 0; for (let i = 0; i < a.length; i++) { s += a[i]; if (i >= n) s -= a[i - n]; if (i >= n - 1) o[i] = s / n; } return o; }
+function stdev(a, n) { const m = sma(a, n), o = new Array(a.length).fill(NaN); for (let i = n - 1; i < a.length; i++) { let s = 0; for (let j = i - n + 1; j <= i; j++) s += (a[j] - m[i]) ** 2; o[i] = Math.sqrt(s / n); } return o; }
+function rma(a, n) { const o = new Array(a.length).fill(NaN); let s = 0; for (let i = 0; i < a.length; i++) { if (i < n) { s += a[i]; if (i === n - 1) o[i] = s / n; } else o[i] = (o[i - 1] * (n - 1) + a[i]) / n; } return o; }
+function rsi(c, n) { const up = [0], dn = [0]; for (let i = 1; i < c.length; i++) { const d = c[i] - c[i - 1]; up.push(Math.max(d, 0)); dn.push(Math.max(-d, 0)); } const u = rma(up, n), d = rma(dn, n); return u.map((x, i) => d[i] === 0 ? 100 : 100 - 100 / (1 + x / d[i])); }
+function trueRange(h, l, c) { return h.map((x, i) => i ? Math.max(x - l[i], Math.abs(x - c[i - 1]), Math.abs(l[i] - c[i - 1])) : x - l[i]); }
+function atr(h, l, c, n) { return rma(trueRange(h, l, c), n); }
+function hhv(a, n) { const o = new Array(a.length).fill(NaN); for (let i = n; i < a.length; i++) { let m = -Infinity; for (let j = i - n; j < i; j++) m = Math.max(m, a[j]); o[i] = m; } return o; }   // 직전 n봉 (현재봉 제외)
+function llv(a, n) { const o = new Array(a.length).fill(NaN); for (let i = n; i < a.length; i++) { let m = Infinity; for (let j = i - n; j < i; j++) m = Math.min(m, a[j]); o[i] = m; } return o; }
+function adxDI(h, l, c, n) {
+  const pdm = [0], mdm = [0];
+  for (let i = 1; i < h.length; i++) { const u = h[i] - h[i - 1], d = l[i - 1] - l[i]; pdm.push(u > d && u > 0 ? u : 0); mdm.push(d > u && d > 0 ? d : 0); }
+  const tr = rma(trueRange(h, l, c), n), p = rma(pdm, n), m = rma(mdm, n);
+  const pdi = p.map((x, i) => 100 * x / tr[i]), mdi = m.map((x, i) => 100 * x / tr[i]);
+  const dx = pdi.map((x, i) => (x + mdi[i]) ? 100 * Math.abs(x - mdi[i]) / (x + mdi[i]) : 0);
+  const dxc = dx.map(x => isFinite(x) ? x : 0);
+  return { adx: rma(dxc, n), pdi, mdi };
+}
+function supertrend(h, l, c, n, mult) {
+  const a = atr(h, l, c, n), dir = new Array(c.length).fill(1); let ub = NaN, lb = NaN;
+  for (let i = 0; i < c.length; i++) {
+    const m = (h[i] + l[i]) / 2, bu = m + mult * a[i], bl = m - mult * a[i];
+    if (!isFinite(a[i])) { continue; }
+    ub = (!isFinite(ub) || bu < ub || c[i - 1] > ub) ? bu : ub;
+    lb = (!isFinite(lb) || bl > lb || c[i - 1] < lb) ? bl : lb;
+    dir[i] = i ? dir[i - 1] : 1;
+    if (dir[i] === -1 && c[i] > ub) dir[i] = 1; else if (dir[i] === 1 && c[i] < lb) dir[i] = -1;
+  }
+  return dir;
+}
+function psar(h, l, step = 0.02, mx = 0.2) {
+  const dir = new Array(h.length).fill(1); let up = true, af = step, ep = h[0], sar = l[0];
+  for (let i = 1; i < h.length; i++) {
+    sar = sar + af * (ep - sar);
+    if (up) { sar = Math.min(sar, l[i - 1], i > 1 ? l[i - 2] : l[i - 1]); if (l[i] < sar) { up = false; sar = ep; ep = l[i]; af = step; } else if (h[i] > ep) { ep = h[i]; af = Math.min(af + step, mx); } }
+    else { sar = Math.max(sar, h[i - 1], i > 1 ? h[i - 2] : h[i - 1]); if (h[i] > sar) { up = true; sar = ep; ep = h[i]; af = step; } else if (l[i] < ep) { ep = l[i]; af = Math.min(af + step, mx); } }
+    dir[i] = up ? 1 : -1;
+  }
+  return dir;
+}
+function stochRsi(c, n = 14, ks = 3, ds = 3) {
+  const r = rsi(c, n), raw = r.map((x, i) => { if (i < n * 2) return NaN; let lo = Infinity, hi = -Infinity; for (let j = i - n + 1; j <= i; j++) { lo = Math.min(lo, r[j]); hi = Math.max(hi, r[j]); } return hi > lo ? 100 * (x - lo) / (hi - lo) : 50; });
+  const k = sma(raw.map(x => isFinite(x) ? x : 50), ks), d = sma(k.map(x => isFinite(x) ? x : 50), ds); return { k, d };
+}
+function cci(h, l, c, n = 20) { const tp = c.map((x, i) => (h[i] + l[i] + x) / 3), m = sma(tp, n); return tp.map((x, i) => { if (!isFinite(m[i])) return NaN; let md = 0; for (let j = i - n + 1; j <= i; j++) md += Math.abs(tp[j] - m[i]); md /= n; return md ? (x - m[i]) / (0.015 * md) : 0; }); }
+function heikin(o, h, l, c) { const hc = c.map((x, i) => (o[i] + h[i] + l[i] + x) / 4), ho = new Array(c.length); ho[0] = (o[0] + c[0]) / 2; for (let i = 1; i < c.length; i++) ho[i] = (ho[i - 1] + hc[i - 1]) / 2; return { ho, hc }; }
+
+// 한 종목·한 시간봉의 지표 묶음 (스캔마다 1번만 계산)
+function indicators(k) {
+  const { o, h, l, c, v } = k, I = { o, h, l, c, v, t: k.t, n: c.length };
+  I.e9 = ema(c, 9); I.e20 = ema(c, 20); I.e21 = ema(c, 21); I.e50 = ema(c, 50); I.e200 = ema(c, 200);
+  I.rsi2 = rsi(c, 2); I.atr = atr(h, l, c, 14);
+  const m12 = ema(c, 12), m26 = ema(c, 26); I.macd = m12.map((x, i) => x - m26[i]); I.sig = ema(I.macd, 9);
+  const a = adxDI(h, l, c, 14); I.adx = a.adx; I.pdi = a.pdi; I.mdi = a.mdi;
+  I.st = supertrend(h, l, c, 10, 3); I.sar = psar(h, l);
+  const s = stochRsi(c); I.sk = s.k; I.sd = s.d; I.cci = cci(h, l, c, 20);
+  const ha = heikin(o, h, l, c); I.ho = ha.ho; I.hc = ha.hc;
+  I.dh = hhv(h, 20); I.dl = llv(l, 20);
+  const bm = sma(c, 20), bs = stdev(c, 20); I.bu = bm.map((x, i) => x + 2 * bs[i]); I.bl = bm.map((x, i) => x - 2 * bs[i]); I.bw = bm.map((x, i) => 4 * bs[i] / x);
+  I.ku = I.e20.map((x, i) => x + 2 * I.atr[i]); I.kl = I.e20.map((x, i) => x - 2 * I.atr[i]);
+  const vm = sma(v, 20); I.rvol = v.map((x, i) => i ? x / vm[i - 1] : NaN);
+  const pv = c.map((x, i) => x * v[i]), spv = sma(pv, 96), sv = sma(v, 96), vw = spv.map((x, i) => x / sv[i]);
+  const dev = c.map((x, i) => x - vw[i]), sdev = stdev(dev.map(x => isFinite(x) ? x : 0), 96); I.vz = dev.map((x, i) => x / sdev[i]);
+  return I;
+}
+
+// ═══════════════════════ 20개 트랙 (진입 조건) ═══════════════════════
+// fn(I, i, ctx) -> {side:+1 롱/-1 숏, why:"근거"} 또는 null.  i = 마지막 완성봉
+const X = (a, b, i) => a[i] > b[i] && a[i - 1] <= b[i - 1];   // a가 b를 상향 돌파
+const XD = (a, b, i) => a[i] < b[i] && a[i - 1] >= b[i - 1];
+const f = (x, d = 2) => isFinite(x) ? Number(x).toFixed(d) : "N/A";
+const GROUPS = [
+  { id: "G1", name: "추세추종", desc: "방향이 정해진 뒤 따라가기" },
+  { id: "G2", name: "돌파", desc: "박스·밴드를 뚫을 때" },
+  { id: "G3", name: "평균회귀", desc: "과매수·과매도 되돌림" },
+  { id: "G4", name: "모멘텀·구조", desc: "황금지표·추세전환·상대강도" },
+  { id: "G0", name: "대조군", desc: "무작위 (전략이 이것보다 나아야 의미)" },
+];
+const TRACKS = [
+  // G1 추세추종 — 출구: 계단고정 + ATR 트레일 (큰 승 살리기)
+  { id: "T01", g: "G1", tf: "15m", ex: "TREND", name: "EMA9/21 크로스", rule: "EMA9가 EMA21 돌파 + EMA200 방향",
+    fn: (I, i) => X(I.e9, I.e21, i) && I.c[i] > I.e200[i] ? { side: 1, why: "EMA9↑21 + 200위" } : XD(I.e9, I.e21, i) && I.c[i] < I.e200[i] ? { side: -1, why: "EMA9↓21 + 200아래" } : null },
+  { id: "T02", g: "G1", tf: "15m", ex: "TREND", name: "슈퍼트렌드 전환", rule: "Supertrend(10,3) 방향 전환",
+    fn: (I, i) => I.st[i] !== I.st[i - 1] ? { side: I.st[i], why: "슈퍼트렌드 " + (I.st[i] > 0 ? "상승" : "하락") + "전환" } : null },
+  { id: "T03", g: "G1", tf: "15m", ex: "TREND", name: "MACD 시그널 크로스", rule: "MACD↔시그널 교차 + EMA200 방향",
+    fn: (I, i) => X(I.macd, I.sig, i) && I.c[i] > I.e200[i] ? { side: 1, why: "MACD↑시그널" } : XD(I.macd, I.sig, i) && I.c[i] < I.e200[i] ? { side: -1, why: "MACD↓시그널" } : null },
+  { id: "T04", g: "G1", tf: "15m", ex: "TREND", name: "ADX+DI 크로스", rule: "ADX≥20 에서 +DI/-DI 교차",
+    fn: (I, i) => I.adx[i] < 20 ? null : X(I.pdi, I.mdi, i) ? { side: 1, why: "ADX " + f(I.adx[i], 0) + " +DI↑" } : XD(I.pdi, I.mdi, i) ? { side: -1, why: "ADX " + f(I.adx[i], 0) + " -DI↑" } : null },
+  { id: "T05", g: "G1", tf: "1h", ex: "TREND", name: "1H EMA20 눌림 재개", rule: "1H EMA20>50 추세, EMA20 닿은 뒤 직전봉 고가 돌파",
+    fn: (I, i) => (I.e20[i] > I.e50[i] && I.l[i - 1] <= I.e20[i - 1] * 1.002 && I.c[i] > I.h[i - 1] && I.c[i] > I.e20[i]) ? { side: 1, why: "1H 눌림 후 재상승" }
+      : (I.e20[i] < I.e50[i] && I.h[i - 1] >= I.e20[i - 1] * 0.998 && I.c[i] < I.l[i - 1] && I.c[i] < I.e20[i]) ? { side: -1, why: "1H 반등 후 재하락" } : null },
+  // G2 돌파
+  { id: "T06", g: "G2", tf: "15m", ex: "TREND", name: "돈치안20 돌파", rule: "직전 20봉 고가/저가 종가 돌파 (터틀)",
+    fn: (I, i) => (I.c[i] > I.dh[i] && I.c[i - 1] <= I.dh[i - 1]) ? { side: 1, why: "20봉 신고가" } : (I.c[i] < I.dl[i] && I.c[i - 1] >= I.dl[i - 1]) ? { side: -1, why: "20봉 신저가" } : null },
+  { id: "T07", g: "G2", tf: "15m", ex: "TREND", name: "볼린저 스퀴즈 돌파", rule: "밴드폭 최근 120봉 하위 25% 후 밴드 돌파",
+    fn: (I, i) => { if (i < 130) return null; const w = I.bw.slice(i - 120, i).filter(isFinite).sort((a, b) => a - b); if (!(I.bw[i - 1] <= w[Math.floor(w.length * 0.25)])) return null;
+      return I.c[i] > I.bu[i] ? { side: 1, why: "스퀴즈 상단돌파" } : I.c[i] < I.bl[i] ? { side: -1, why: "스퀴즈 하단돌파" } : null; } },
+  { id: "T08", g: "G2", tf: "15m", ex: "TREND", name: "켈트너 돌파", rule: "EMA20±2ATR 채널 종가 돌파",
+    fn: (I, i) => X(I.c, I.ku, i) ? { side: 1, why: "켈트너 상단돌파" } : XD(I.c, I.kl, i) ? { side: -1, why: "켈트너 하단돌파" } : null },
+  { id: "T09", g: "G2", tf: "15m", ex: "TREND", name: "거래량 급증 장대봉", rule: "RVOL≥3, 몸통≥60%, 변동≥0.6%",
+    fn: (I, i) => { const rg = I.h[i] - I.l[i], bd = I.c[i] - I.o[i]; if (!(I.rvol[i] >= 3 && rg > 0 && Math.abs(bd) >= 0.6 * rg && Math.abs(bd) / I.o[i] >= 0.006)) return null; return { side: bd > 0 ? 1 : -1, why: "RVOL " + f(I.rvol[i], 1) + " 장대" + (bd > 0 ? "양봉" : "음봉") }; } },
+  { id: "T10", g: "G2", tf: "1h", ex: "TREND", name: "1H 돈치안20 돌파", rule: "1시간봉 20봉 고가/저가 돌파",
+    fn: (I, i) => (I.c[i] > I.dh[i] && I.c[i - 1] <= I.dh[i - 1]) ? { side: 1, why: "1H 20봉 신고가" } : (I.c[i] < I.dl[i] && I.c[i - 1] >= I.dl[i - 1]) ? { side: -1, why: "1H 20봉 신저가" } : null },
+  // G3 평균회귀 — 출구: 고정 TP 2R (손실 1R보다 이익이 크게)
+  { id: "T11", g: "G3", tf: "15m", ex: "MR", name: "RSI2 (코너스)", rule: "EMA200 위 RSI2<10 롱 / 아래 RSI2>90 숏",
+    fn: (I, i) => (I.c[i] > I.e200[i] && I.rsi2[i] < 10) ? { side: 1, why: "RSI2 " + f(I.rsi2[i], 0) + " 과매도" } : (I.c[i] < I.e200[i] && I.rsi2[i] > 90) ? { side: -1, why: "RSI2 " + f(I.rsi2[i], 0) + " 과매수" } : null },
+  { id: "T12", g: "G3", tf: "15m", ex: "MR", name: "볼린저 재진입", rule: "밴드 밖으로 나갔다가 안으로 복귀",
+    fn: (I, i) => (I.c[i - 1] < I.bl[i - 1] && I.c[i] > I.bl[i]) ? { side: 1, why: "BB 하단 복귀" } : (I.c[i - 1] > I.bu[i - 1] && I.c[i] < I.bu[i]) ? { side: -1, why: "BB 상단 복귀" } : null },
+  { id: "T13", g: "G3", tf: "15m", ex: "MR", name: "스토캐스틱RSI 크로스", rule: "20 아래 K↑D 롱 / 80 위 K↓D 숏",
+    fn: (I, i) => (X(I.sk, I.sd, i) && I.sd[i] < 20) ? { side: 1, why: "StochRSI 바닥교차" } : (XD(I.sk, I.sd, i) && I.sd[i] > 80) ? { side: -1, why: "StochRSI 천장교차" } : null },
+  { id: "T14", g: "G3", tf: "15m", ex: "MR", name: "VWAP 이격 복귀", rule: "24시간 VWAP 이격 Z≤-2 반등 롱 / Z≥2 반락 숏",
+    fn: (I, i) => (I.vz[i - 1] <= -2 && I.vz[i] > I.vz[i - 1]) ? { side: 1, why: "VWAP Z " + f(I.vz[i - 1], 1) + " 반등" } : (I.vz[i - 1] >= 2 && I.vz[i] < I.vz[i - 1]) ? { side: -1, why: "VWAP Z " + f(I.vz[i - 1], 1) + " 반락" } : null },
+  { id: "T15", g: "G3", tf: "15m", ex: "MR", name: "CCI ±100 재진입", rule: "CCI -100 상향 롱 / +100 하향 숏",
+    fn: (I, i) => (I.cci[i - 1] < -100 && I.cci[i] >= -100) ? { side: 1, why: "CCI -100 복귀" } : (I.cci[i - 1] > 100 && I.cci[i] <= 100) ? { side: -1, why: "CCI +100 복귀" } : null },
+  // G4 모멘텀·구조
+  { id: "T16", g: "G4", tf: "15m", ex: "TREND", name: "황금(골든)/데드크로스", rule: "EMA50이 EMA200 돌파",
+    fn: (I, i) => X(I.e50, I.e200, i) ? { side: 1, why: "골든크로스 50/200" } : XD(I.e50, I.e200, i) ? { side: -1, why: "데드크로스 50/200" } : null },
+  { id: "T17", g: "G4", tf: "15m", ex: "TREND", name: "파라볼릭SAR 전환", rule: "SAR 방향 전환 + EMA50 같은 쪽",
+    fn: (I, i) => I.sar[i] === I.sar[i - 1] ? null : (I.sar[i] > 0 && I.c[i] > I.e50[i]) ? { side: 1, why: "SAR 상승전환" } : (I.sar[i] < 0 && I.c[i] < I.e50[i]) ? { side: -1, why: "SAR 하락전환" } : null },
+  { id: "T18", g: "G4", tf: "15m", ex: "TREND", name: "하이킨아시 3연속", rule: "HA 반대색 뒤 같은색 3연속 + EMA50",
+    fn: (I, i) => { const b = (j) => I.hc[j] > I.ho[j]; if (b(i) && b(i - 1) && b(i - 2) && !b(i - 3) && I.c[i] > I.e50[i]) return { side: 1, why: "HA 양봉 3연속" }; if (!b(i) && !b(i - 1) && !b(i - 2) && b(i - 3) && I.c[i] < I.e50[i]) return { side: -1, why: "HA 음봉 3연속" }; return null; } },
+  { id: "T19", g: "G4", tf: "1h", ex: "TREND", name: "상대강도 vs BTC", rule: "6시간 BTC 대비 강도 상위3% 롱 / 하위3% 숏 + EMA20",
+    fn: (I, i, ctx) => { const p = ctx && ctx.rs; if (p == null) return null; return (p >= 0.97 && I.c[i] > I.e20[i] && I.e20[i] > I.e20[i - 1]) ? { side: 1, why: "BTC대비 강세 상위" } : (p <= 0.03 && I.c[i] < I.e20[i] && I.e20[i] < I.e20[i - 1]) ? { side: -1, why: "BTC대비 약세 하위" } : null; } },
+  // G0 대조군
+  { id: "T20", g: "G0", tf: "15m", ex: "TREND", name: "무작위 대조군", rule: "스캔마다 확률 10/96로 무작위 종목 (방향은 장세, 중립이면 무작위)",
+    fn: (I, i, ctx) => (ctx.rand() < 0.11 / 1) ? { side: ctx.rand() < 0.5 ? 1 : -1, why: "무작위" } : null, random: true },
+];
+const TMAP = Object.fromEntries(TRACKS.map(t => [t.id, t]));
+
+// ═══════════════════════ 엔진 (실시간·백테스트 공통) ═══════════════════════
+function newState() {
+  const S = { pos: [], trades: [], cool: {}, last: {}, block: {}, dayCnt: {}, events: [], seq: 0, paused: false, rng: 1234567, start: 0 };
+  return S;
+}
+function rnd(S) { S.rng = (S.rng * 1103515245 + 12345) % 2147483648; return S.rng / 2147483648; }
+const dayKST = (ms) => new Date(ms + KST_OFF).toISOString().slice(0, 10);
+const hmKST = (ms) => new Date(ms + KST_OFF).toISOString().slice(5, 16).replace("T", " ");
+function addBlock(S, tid, why, day) { const k = day + "|" + tid + "|" + why; S.block[k] = (S.block[k] || 0) + 1; }
+
+function btcRegime(b1h, b4h) {
+  const st = (I) => { if (!I || I.n < 60) return { s: "?", c: NaN, e20: NaN, e50: NaN }; const i = I.n - 1, c = I.c[i], a = I.e20[i], b = I.e50[i];
+    return { s: c > b && a > b ? "상승" : c < b && a < b ? "하락" : "중립", c, e20: a, e50: b, t: I.t[i] }; };
+  const h1 = st(b1h), h4 = st(b4h);
+  const all = h1.s === "상승" && h4.s === "상승" ? "상승" : h1.s === "하락" && h4.s === "하락" ? "하락" : "중립";
+  return { all, h1, h4, allow: all === "상승" ? 1 : all === "하락" ? -1 : 0 };
+}
+
+// 신호 평가 + 진입 규칙. cands = [{tid, sym, sig, price, atr, vol}]
+function tryEnter(S, now, cands, regime, log) {
+  const day = dayKST(now), opened = [];
+  const byT = {};
+  for (const c of cands) (byT[c.tid] = byT[c.tid] || []).push(c);
+  for (const tid in byT) {
+    const list = byT[tid].sort((a, b) => b.vol - a.vol);   // 거래대금 큰 종목 우선
+    let n = 0;
+    for (const c of list) {
+      const T = TMAP[tid]; let why = null;
+      const slPct = Math.min(Math.max(CFG.SL_ATR * c.atr / c.price * 100, CFG.SL_MIN), 99);
+      if (S.paused) why = "신규중단";
+      else if (CFG.BTC_ALIGN && regime.allow && c.sig.side !== regime.allow) why = "BTC역방향";
+      else if (slPct > CFG.SL_MAX) why = "변동과다(손절>" + CFG.SL_MAX + "%)";
+      else if (S.pos.some(p => p.tid === tid && p.sym === c.sym)) why = "보유중";
+      else if ((S.cool[tid + "|" + c.sym] || 0) > now) why = "SL쿨다운";
+      else if (S.pos.filter(p => p.tid === tid).length >= CFG.MAX_OPEN) why = "동시보유상한";
+      else if (now - (S.last[tid] || 0) < CFG.GAP_MIN * 60e3 && n === 0) why = "진입간격";
+      else if (n >= CFG.PER_SCAN) why = "스캔한도";
+      if (log) log({ t: now, tid, sym: c.sym, side: c.sig.side, why_in: c.sig.why, result: why || "진입", price: c.price });
+      if (why) { addBlock(S, tid, why.split("(")[0], day); continue; }
+      const s = c.sig.side, R = c.price * slPct / 100;
+      const p = { id: ++S.seq, tid, sym: c.sym, side: s, tf: T.tf, ex: T.ex, t: now, entry: c.price, cur: c.price,
+        sl: c.price - s * R, sl0: c.price - s * R, slPct, R, atr: c.atr, tp: T.ex === "MR" ? c.price + s * CFG.MR_TP * R : null,
+        best: c.price, mfeR: 0, maeR: 0, mae15R: 0, bars: 0, why: c.sig.why, lock: "", regime: regime.all };
+      S.pos.push(p); opened.push(p); n++;
+      S.last[tid] = now;
+      const dk = day + "|" + tid; S.dayCnt[dk] = (S.dayCnt[dk] || 0) + 1;
+    }
+  }
+  return opened;
+}
+const rOf = (p, px) => (px - p.entry) * p.side / p.R;
+function stepLock(p) {
+  for (const [trig, lk] of [CFG.STEP1, CFG.STEP2]) if (p.mfeR >= trig) { const ns = p.entry + p.side * lk * p.R; if ((ns - p.sl) * p.side > 0) { p.sl = ns; p.lock = "+" + lk + "R고정"; } }
+  if (p.ex === "TREND" && p.mfeR >= CFG.TRAIL_START && p.atr > 0) { const ns = p.best - p.side * CFG.TRAIL_ATR * p.atr; if ((ns - p.sl) * p.side > 0) { p.sl = ns; p.lock = "ATR트레일"; } }
+}
+function slReason(p) { return (p.sl - p.entry) * p.side > 0 ? (p.lock === "ATR트레일" ? "트레일익절" : "이익고정") : "손절"; }
+// 현재가 1틱 (실시간 10초마다)
+function onPrice(p, px, now) {
+  p.cur = px;
+  if ((px - p.sl) * p.side <= 0) return [p.sl, slReason(p)];
+  if (p.tp != null && (px - p.tp) * p.side >= 0) return [p.tp, "목표익절"];
+  if (now - p.t <= 15 * 60e3) p.mae15R = Math.min(p.mae15R, rOf(p, px));
+  if ((px - p.best) * p.side > 0) p.best = px;
+  p.mfeR = Math.max(p.mfeR, rOf(p, px)); p.maeR = Math.min(p.maeR, rOf(p, px));
+  stepLock(p); return null;
+}
+// 15분봉 완성 (고가·저가로 손절 먼저 확인 = 보수적)
+function onBar(p, b, now, tfClosed, atrNow) {
+  const worst = p.side > 0 ? b.l : b.h, bestp = p.side > 0 ? b.h : b.l;
+  if ((worst - p.sl) * p.side <= 0) return [p.sl, slReason(p)];
+  if (p.tp != null && (bestp - p.tp) * p.side >= 0) return [p.tp, "목표익절"];
+  if (b.t === Math.floor(p.t / TF_MS["15m"]) * TF_MS["15m"]) p.mae15R = Math.min(p.mae15R, rOf(p, worst));   // 진입 직후 첫 15분
+  if ((bestp - p.best) * p.side > 0) p.best = bestp;
+  p.mfeR = Math.max(p.mfeR, rOf(p, bestp)); p.maeR = Math.min(p.maeR, rOf(p, worst)); p.cur = b.c;
+  if (atrNow) p.atr = atrNow;
+  stepLock(p);
+  if (tfClosed) { p.bars++; if (p.bars >= CFG.TIME_BARS[p.ex] && p.mfeR < CFG.TIME_MIN_R) return [b.c, "시간손절"]; }
+  if (now - p.t >= CFG.MAX_HOLD_H * 3600e3) return [b.c, "최대보유"];
+  return null;
+}
+function closePos(S, p, px, reason, now) {
+  S.pos = S.pos.filter(x => x !== p);
+  const pr = (px - p.entry) / p.entry * 100 * p.side, roi = pr * CFG.LEV, R = pr / p.slPct, pnl = CFG.NOTIONAL * pr / 100;
+  let verdict, good, bad;
+  if (R > 0) {
+    verdict = reason === "목표익절" || R >= 1.5 ? "계획대로" : p.mfeR >= 1.5 ? "수익반납" : "익절빠름";
+    good = `이익 ${R.toFixed(2)}R`; bad = p.mfeR - R >= 1 ? `최고 +${p.mfeR.toFixed(1)}R에서 반납` : "-";
+  } else {
+    verdict = p.mae15R <= -0.7 ? "진입직후역행" : reason === "시간손절" ? "시간정리" : "손절";
+    good = R >= -1.05 ? "손실 1R 이내 제한" : "-"; bad = p.mae15R <= -0.7 ? "진입 15분 안에 역행" : p.mfeR >= 1 ? `+${p.mfeR.toFixed(1)}R 갔다가 손실` : "방향 틀림";
+  }
+  const tr = { no: S.trades.length + 1, day: dayKST(now), tid: p.tid, group: TMAP[p.tid].g, sym: p.sym, side: p.side > 0 ? "LONG" : "SHORT",
+    t_in: hmKST(p.t), t_out: hmKST(now), ts_in: p.t, ts_out: now, entry: p.entry, exit: px, sl0: p.sl0, tp: p.tp ?? "", sl_pct: p.slPct,
+    price_pct: pr, roi, R, pnl, mfeR: p.mfeR, maeR: p.maeR, mae15R: p.mae15R, hold_min: Math.round((now - p.t) / 60e3),
+    reason, verdict, good, bad, why_in: p.why, regime: p.regime };
+  S.trades.push(tr); if (R < 0 && reason === "손절") S.cool[p.tid + "|" + p.sym] = now + CFG.COOL_SL_MIN * 60e3;
+  return tr;
+}
+
+// ═══════════════════════ 통계 (EV → RR → 승률) ═══════════════════════
+function stats(tr) {
+  const n = tr.length; if (!n) return { n: 0, ev: NaN, rr: NaN, win: NaN, be: NaN, pf: NaN, pnl: 0, avg: NaN, evR: NaN };
+  const w = tr.filter(t => t.roi > 0), l = tr.filter(t => t.roi <= 0);
+  const aw = w.length ? w.reduce((s, t) => s + t.roi, 0) / w.length : NaN, al = l.length ? -l.reduce((s, t) => s + t.roi, 0) / l.length : NaN;
+  const rr = (w.length && l.length && al > 0) ? aw / al : NaN, gp = w.reduce((s, t) => s + t.pnl, 0), gl = -l.reduce((s, t) => s + t.pnl, 0);
+  const ev = tr.reduce((s, t) => s + t.roi, 0) / n;
+  return { n, ev, avg: ev, rr, win: w.length / n * 100, be: isFinite(rr) ? 100 / (1 + rr) : NaN, pf: gl > 0 ? gp / gl : NaN, pnl: tr.reduce((s, t) => s + t.pnl, 0), evR: tr.reduce((s, t) => s + t.R, 0) / n };
+}
+function judge(st) {
+  if (st.n < 30) return ["보류", "y"];
+  if (st.ev > 0 && st.rr >= 1.5) return st.ev >= 1 && st.rr >= 2 && st.pf >= 1.5 ? ["우수", "g"] : ["합격", "g"];
+  if (st.ev > 0) return ["개선", "w"];
+  return ["불합격", "r"];
+}
+const cl = (v, good = 0) => !isFinite(v) ? "mu" : v > good ? "g" : v < good ? "r" : "w";
+const fmtP = (v, d = 2) => !isFinite(v) ? '<span class="mu">N/A</span>' : `<span class="${cl(v)}">${v > 0 ? "+" : ""}${v.toFixed(d)}</span>`;
+const fmtRR = (v) => !isFinite(v) ? '<span class="mu">N/A</span>' : `<span class="${v >= 1.5 ? "g" : v >= 1 ? "w" : "r"}">${v.toFixed(2)}</span>`;
+const fmtW = (st) => !isFinite(st.win) ? '<span class="mu">N/A</span>' : `<span class="${isFinite(st.be) && st.win > st.be ? "g" : "r"}">${st.win.toFixed(1)}%</span>`;
+const holdROI = (p) => (p.cur - p.entry) / p.entry * 100 * p.side * CFG.LEV;
+
+// ═══════════════════════ 데이터 (바이낸스 공개 API) ═══════════════════════
+const VIA_SERVER = location.protocol.startsWith("http") && /^(localhost|127\.0\.0\.1)/.test(location.hostname);
+const API_BASE = VIA_SERVER ? "/fapi" : "https://fapi.binance.com/fapi";
+const NET = { ban: 0, msg: "", weight: 0, calls: 0, err: 0 };
+const WLOG = [];   // 최근 60초 사용 무게 (스스로 2000/분 이하로 제한)
+function weightOf(path, q) { if (path === "/v1/klines") { const l = +(q.limit || 500); return l < 100 ? 1 : l < 500 ? 2 : l <= 1000 ? 5 : 10; } return { "/v1/ticker/24hr": 40, "/v1/ticker/price": 2, "/v1/exchangeInfo": 1 }[path] || 1; }
+async function api(path, q = {}) {
+  if (Date.now() < NET.ban) throw new Error("API 제한 대기");
+  const w0 = weightOf(path, q);
+  for (;;) { const t = Date.now(); while (WLOG.length && WLOG[0][0] < t - 60e3) WLOG.shift(); const used = WLOG.reduce((s, x) => s + x[1], 0);
+    NET.self = used; if (used + w0 <= 2000 || window.__TEST__) break; await new Promise(z => setTimeout(z, 1000)); }
+  WLOG.push([Date.now(), w0]);
+  const qs = new URLSearchParams(q).toString();
+  const r = await fetch(API_BASE + path + (qs ? "?" + qs : ""), { cache: "no-store" });
+  NET.calls++; const w = r.headers.get("x-mbx-used-weight-1m"); if (w) NET.weight = +w;
+  if (r.status === 429 || r.status === 418) { const ra = +(r.headers.get("retry-after") || 60); NET.ban = Date.now() + ra * 1000; NET.msg = `API ${r.status} 제한! ${ra}초 호출 중지`; beep(); throw new Error(NET.msg); }
+  if (!r.ok) { NET.err++; throw new Error("HTTP " + r.status); }
+  return r.json();
+}
+function beep() { try { const a = new (window.AudioContext || window.webkitAudioContext)(), o = a.createOscillator(); o.frequency.value = 1500; o.connect(a.destination); o.start(); setTimeout(() => o.stop(), 300); } catch (e) { } }
+function toK(rows) { return { t: rows.map(r => +r[0]), o: rows.map(r => +r[1]), h: rows.map(r => +r[2]), l: rows.map(r => +r[3]), c: rows.map(r => +r[4]), v: rows.map(r => +r[7]) }; }
+function mergeK(old, add, keep = 600) {
+  if (!old) return add; const k = { t: [...old.t], o: [...old.o], h: [...old.h], l: [...old.l], c: [...old.c], v: [...old.v] };
+  for (let j = 0; j < add.t.length; j++) { const t = add.t[j]; let idx = k.t.length - 1; while (idx >= 0 && k.t[idx] > t) idx--; if (idx >= 0 && k.t[idx] === t) { for (const f of "ohlcv") k[f][idx] = add[f][j]; } else if (idx === k.t.length - 1) { k.t.push(t); for (const f of "ohlcv") k[f].push(add[f][j]); } }
+  if (k.t.length > keep) for (const f of ["t", ..."ohlcv"]) k[f] = k[f].slice(-keep);
+  return k;
+}
+function closedOnly(k, tf, now) { let n = k.t.length; while (n > 0 && k.t[n - 1] + TF_MS[tf] > now) n--; if (n === k.t.length) return k; const o = {}; for (const f of ["t", ..."ohlcv"]) o[f] = k[f].slice(0, n); return o; }
+async function pool(items, size, fn) { const out = []; let i = 0; await Promise.all(Array.from({ length: size }, async () => { while (i < items.length) { const j = i++; try { out[j] = await fn(items[j]); } catch (e) { out[j] = null; } } })); return out; }
+
+// ═══════════════════════ 저장 (CSV) ═══════════════════════
+const COLS = {
+  trades: ["no", "day", "tid", "group", "sym", "side", "t_in", "t_out", "entry", "exit", "sl0", "tp", "sl_pct", "price_pct", "roi", "R", "pnl", "mfeR", "maeR", "mae15R", "hold_min", "reason", "verdict", "good", "bad", "why_in", "regime"],
+  signals: ["time", "tid", "sym", "side", "price", "why_in", "result"],
+  events: ["time", "msg"],
+  positions: ["tid", "sym", "side", "t_in", "entry", "cur", "roi", "sl", "tp", "hold_min", "why_in"],
+  daily_summary: ["day", "group", "tid", "n", "ev_pct", "rr", "win_pct", "be_win_pct", "pf", "pnl_usdt", "judge"],
+};
+const csvCell = (v) => { if (v == null) return ""; if (typeof v === "number") v = isFinite(v) ? +v.toFixed(6) : ""; v = String(v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+const csvLine = (o, cols) => cols.map(c => csvCell(o[c])).join(",") + "\n";
+const STORE = { mode: VIA_SERVER ? "server" : "none", dir: null, mem: { trades: [], signals: [], events: [] }, ok: 0, fail: 0, last: "" };
+async function idb(op, val) {
+  return new Promise((res) => { const rq = indexedDB.open("u20db", 1); rq.onupgradeneeded = () => rq.result.createObjectStore("kv");
+    rq.onsuccess = () => { const tx = rq.result.transaction("kv", op ? "readwrite" : "readonly"), st = tx.objectStore("kv"); const r = op ? st.put(val, "dir") : st.get("dir"); r.onsuccess = () => res(r.result); r.onerror = () => res(null); }; rq.onerror = () => res(null); });
+}
+async function connectFolder() {
+  if (!window.showDirectoryPicker) { alert("이 브라우저는 폴더 연결을 지원하지 않습니다. 엣지/크롬을 쓰거나 START bat(로컬 서버)로 여세요."); return; }
+  try { const root = await showDirectoryPicker({ mode: "readwrite" }); STORE.dir = await root.getDirectoryHandle("data", { create: true }); await idb(true, root); STORE.mode = "fsapi"; evt("폴더 연결: " + root.name + "\\data"); flushAll(); } catch (e) { evt("폴더 연결 취소/실패: " + e.message); }
+}
+async function restoreFolder() {
+  if (VIA_SERVER || !window.showDirectoryPicker) return;
+  const root = await idb(false); if (!root) return;
+  if ((await root.queryPermission({ mode: "readwrite" })) === "granted") { STORE.dir = await root.getDirectoryHandle("data", { create: true }); STORE.mode = "fsapi"; }
+  else { STORE.pendingRoot = root; document.getElementById("bFolder").textContent = "폴더 다시 허락"; }
+}
+async function writeFile(name, text, append, retry) {
+  if (!retry && STORE.queue && STORE.queue.length) { const q = STORE.queue; STORE.queue = []; for (const [n, t] of q) await writeFile(n, t, true, true); }
+  try {
+    if (STORE.mode === "server") {
+      const r = await fetch(`/api/${append ? "append" : "write"}?file=${encodeURIComponent(name)}`, { method: "POST", headers: { "Content-Type": "text/plain; charset=utf-8" }, body: text });
+      if (!r.ok) throw new Error("HTTP " + r.status);
+    } else if (STORE.mode === "fsapi" && STORE.dir) {
+      const fh = await STORE.dir.getFileHandle(name, { create: true }), file = await fh.getFile();
+      if (text.startsWith("__HDR__")) { const nl = text.indexOf("\n"); text = file.size === 0 ? text.slice(7) : text.slice(nl + 1); }
+      const w = await fh.createWritable({ keepExistingData: !!append });
+      if (append) { await w.seek(file.size); await w.write(file.size === 0 ? "\ufeff" + text : text); } else { await w.write("\ufeff" + text); }
+      await w.close();
+    } else return false;
+    STORE.ok++; STORE.last = hmKST(Date.now()); if (!retry) STORE.err = ""; return true;
+  } catch (e) {
+    STORE.fail++; STORE.err = name + " " + e.message + " (엑셀로 열려 있으면 닫으세요 — 다음 저장 때 다시 보냄)";
+    if (append) { STORE.queue = STORE.queue || []; if (STORE.queue.length < 2000) STORE.queue.push([name, text]); }
+    return false;
+  }
+}
+const HDR_DONE = {};
+async function appendRows(kind, rows) {
+  if (!rows.length) return;
+  STORE.mem[kind].push(...rows); if (STORE.mem[kind].length > 50000) STORE.mem[kind].splice(0, 10000);
+  let text = rows.map(r => csvLine(r, COLS[kind])).join("");
+  if (STORE.mode === "none") return;
+  if (!HDR_DONE[kind]) { text = "__HDR__" + COLS[kind].join(",") + "\n" + text; HDR_DONE[kind] = 1; }
+  await writeFile(kind + ".csv", text, true);
+}
+async function flushAll() { await writeSnapshots(); }
+
+// ═══════════════════════ 실시간 앱 ═══════════════════════
+const APP = { S: null, syms: [], vol: {}, k15: {}, k1h: {}, b4h: null, price: {}, regime: btcRegime(null, null), next15: 0, next1h: 0, scanning: false, status: "준비", tab: "track", page: 0, filt: { tid: "", side: "", reason: "" }, bt: null, lastSave: 0, lastSnap: 0, nowFn: () => Date.now() };
+const LS = "u20_state_v1";
+function evt(msg) { const e = { time: hmKST(APP.nowFn()), msg }; APP.S.events.unshift(e); APP.S.events.length = Math.min(APP.S.events.length, 300); appendRows("events", [e]); }
+function save() { try { const S = APP.S, o = { ...S, trades: S.trades.slice(-20000) }; localStorage.setItem(LS, JSON.stringify(o)); } catch (e) { banner("브라우저 저장 공간 부족: CSV는 계속 저장됩니다"); } }
+function load() { try { const o = JSON.parse(localStorage.getItem(LS) || "null"); if (o && o.pos) return Object.assign(newState(), o); } catch (e) { } return null; }
+function banner(m) { const b = document.getElementById("ban"); b.style.display = m ? "block" : "none"; b.textContent = m || ""; }
+
+async function refreshUniverse() {
+  const [tk, ex] = await Promise.all([api("/v1/ticker/24hr"), APP.exOK ? null : api("/v1/exchangeInfo")]);
+  if (ex) APP.exOK = new Set(ex.symbols.filter(s => s.status === "TRADING" && s.contractType === "PERPETUAL" && s.quoteAsset === "USDT").map(s => s.symbol));
+  const rows = tk.filter(x => x.symbol.endsWith("USDT") && (!APP.exOK || APP.exOK.has(x.symbol)) && !/^(USDC|FDUSD|BTCDOM)/.test(x.symbol)).sort((a, b) => +b.quoteVolume - +a.quoteVolume);
+  APP.syms = rows.slice(0, CFG.UNIVERSE).map(x => x.symbol); if (!APP.syms.includes("BTCUSDT")) APP.syms.unshift("BTCUSDT");
+  for (const x of rows) APP.vol[x.symbol] = +x.quoteVolume;
+  APP.uniT = APP.nowFn();
+}
+async function loadKlines(tf, store, syms) {
+  const now = APP.nowFn();
+  await pool(syms, 6, async (s) => { const k = store[s], need = k ? Math.ceil((now - k.t[k.t.length - 1]) / TF_MS[tf]) + 2 : 499;
+    const rows = await api("/v1/klines", { symbol: s, interval: tf, limit: Math.min(499, Math.max(6, need)) });
+    store[s] = need >= 499 ? toK(rows) : mergeK(k, toK(rows)); });
+}
+async function scan(tf, tClose) {
+  const S = APP.S, now = APP.nowFn(), store = tf === "15m" ? APP.k15 : APP.k1h;
+  APP.status = `${tf} 스캔 중…`;
+  await loadKlines(tf, store, APP.syms);
+  if (tf === "1h") { const r = await api("/v1/klines", { symbol: "BTCUSDT", interval: "4h", limit: 300 }); APP.b4h = toK(r); }
+  // BTC 장세
+  const b1 = APP.k1h.BTCUSDT ? indicators(closedOnly(APP.k1h.BTCUSDT, "1h", now)) : null, b4 = APP.b4h ? indicators(closedOnly(APP.b4h, "4h", now)) : null;
+  APP.regime = btcRegime(b1, b4);
+  const ctx = { rand: () => rnd(S), rs: null };
+  // 상대강도 (1H 6봉 수익률 - BTC)
+  let rsMap = null;
+  if (tf === "1h" && b1) { const bi = b1.n - 1, bret = b1.c[bi] / b1.c[bi - 6] - 1, arr = [];
+    for (const s of APP.syms) { const k = APP.k1h[s] && closedOnly(APP.k1h[s], "1h", now); if (k && k.c.length > 10) arr.push([s, k.c[k.c.length - 1] / k.c[k.c.length - 7] - 1 - bret]); }
+    arr.sort((a, b) => a[1] - b[1]); rsMap = {}; arr.forEach(([s], j) => rsMap[s] = j / Math.max(1, arr.length - 1)); }
+  const cands = [], tracks = TRACKS.filter(t => t.tf === tf);
+  const bar15 = {};
+  for (const s of APP.syms) {
+    const k = store[s] && closedOnly(store[s], tf, now); if (!k || k.c.length < 210) continue;
+    const I = indicators(k), i = I.n - 1; if (I.t[i] + TF_MS[tf] !== tClose) continue;    // 이번 마감봉이 아니면 건너뜀
+    if (tf === "15m") bar15[s] = { t: I.t[i], o: I.o[i], h: I.h[i], l: I.l[i], c: I.c[i], atr: I.atr[i] };
+    ctx.rs = rsMap ? rsMap[s] : null;
+    for (const T of tracks) {
+      if (T.random) continue;
+      const sig = T.fn(I, i, ctx);
+      if (sig) cands.push({ tid: T.id, sym: s, sig, price: I.c[i], atr: I.atr[i], vol: APP.vol[s] || 0 });
+    }
+    if (tf === "1h") for (const p of [...S.pos]) if (p.sym === s && p.tf === "1h" && I.t[i] >= Math.floor(p.t / TF_MS["1h"]) * TF_MS["1h"]) { p.bars++; p.atr = I.atr[i]; if (p.bars >= CFG.TIME_BARS[p.ex] && p.mfeR < CFG.TIME_MIN_R) doClose(p, I.c[i], "시간손절", now); }
+  }
+  // 무작위 대조군: 이번 스캔 종목 중 무작위 1개
+  if (tf === "15m") { const T = TMAP.T20, ks = Object.keys(bar15); if (ks.length && rnd(S) < CFG.DAY_TARGET / 96 * 1.1) { const s = ks[Math.floor(rnd(S) * ks.length)], b = bar15[s];
+    const side = APP.regime.allow || (rnd(S) < 0.5 ? 1 : -1); cands.push({ tid: "T20", sym: s, sig: { side, why: "무작위" }, price: b.c, atr: b.atr, vol: APP.vol[s] || 0 }); } }
+  // 보유 포지션: 15분봉 고가·저가 확인 (손절 먼저)
+  if (tf === "15m") for (const p of [...S.pos]) { const b = bar15[p.sym]; if (!b || b.t + TF_MS["15m"] <= p.t) continue; const r = onBar(p, b, now, p.tf === "15m", p.tf === "15m" ? b.atr : 0); if (r) doClose(p, r[0], r[1], now); }
+  const sigRows = [];
+  const opened = tryEnter(S, now, cands, APP.regime, (o) => sigRows.push({ time: hmKST(o.t), tid: o.tid, sym: o.sym, side: o.side > 0 ? "LONG" : "SHORT", price: o.price, why_in: o.why_in, result: o.result }));
+  appendRows("signals", sigRows);
+  for (const p of opened) evt(`${p.tid} ${TMAP[p.tid].name} 진입 ${p.sym} ${p.side > 0 ? "▲롱" : "▼숏"} @${p.entry} 손절 ${p.slPct.toFixed(2)}% — ${p.why}`);
+  APP.status = `${tf} 스캔 완료 ${hmKST(now)} · 신호 ${cands.length} · 진입 ${opened.length}`;
+  save();
+}
+function doClose(p, px, reason, now) {
+  const tr = closePos(APP.S, p, px, reason, now);
+  appendRows("trades", [tr]);
+  evt(`${tr.tid} 청산 ${tr.sym} ${tr.side} ${reason} ROI ${tr.roi.toFixed(2)}% (${tr.R.toFixed(2)}R) ${tr.verdict}`);
+}
+async function priceTick() {
+  const now = APP.nowFn(); const arr = await api("/v1/ticker/price");
+  for (const x of arr) APP.price[x.symbol] = +x.price;
+  for (const p of [...APP.S.pos]) { const px = APP.price[p.sym]; if (!px) continue; const r = onPrice(p, px, now); if (r) doClose(p, r[0], r[1], now); }
+}
+async function writeSnapshots() {
+  const S = APP.S, now = APP.nowFn();
+  const pos = S.pos.map(p => ({ tid: p.tid, sym: p.sym, side: p.side > 0 ? "LONG" : "SHORT", t_in: hmKST(p.t), entry: p.entry, cur: p.cur, roi: holdROI(p), sl: p.sl, tp: p.tp ?? "", hold_min: Math.round((now - p.t) / 60e3), why_in: p.why }));
+  await writeFile("positions.csv", COLS.positions.join(",") + "\n" + pos.map(r => csvLine(r, COLS.positions)).join(""), false);
+  const rows = [];
+  for (const d of [...new Set(S.trades.map(t => t.day))].sort().reverse()) {
+    const dt = S.trades.filter(t => t.day === d);
+    const add = (g, tid, tr) => { const st = stats(tr); rows.push({ day: d, group: g, tid, n: st.n, ev_pct: st.ev, rr: st.rr, win_pct: st.win, be_win_pct: st.be, pf: st.pf, pnl_usdt: st.pnl, judge: judge(st)[0] }); };
+    add("전체", "ALL", dt); for (const G of GROUPS) add(G.id, G.name, dt.filter(t => t.group === G.id)); for (const T of TRACKS) add(T.g, T.id, dt.filter(t => t.tid === T.id));
+  }
+  await writeFile("daily_summary.csv", COLS.daily_summary.join(",") + "\n" + rows.map(r => csvLine(r, COLS.daily_summary)).join(""), false);
+}
+async function tick() {
+  const now = APP.nowFn();
+  try {
+    if (!APP.syms.length || now - APP.uniT > 4 * 3600e3) { APP.status = "종목 목록 받는 중…"; await refreshUniverse(); }
+    if (!APP.next15) { APP.next15 = Math.floor(now / TF_MS["15m"]) * TF_MS["15m"]; APP.next1h = Math.floor(now / TF_MS["1h"]) * TF_MS["1h"]; APP.first = true; }
+    if (!APP.scanning) {
+      APP.scanning = true;
+      try {
+        if (APP.first) { APP.status = "첫 캔들 받는 중 (1~2분)…"; await loadKlines("1h", APP.k1h, APP.syms); await loadKlines("15m", APP.k15, APP.syms); const r = await api("/v1/klines", { symbol: "BTCUSDT", interval: "4h", limit: 300 }); APP.b4h = toK(r);
+          const b1 = APP.k1h.BTCUSDT ? indicators(closedOnly(APP.k1h.BTCUSDT, "1h", now)) : null, b4 = indicators(closedOnly(APP.b4h, "4h", now)); APP.regime = btcRegime(b1, b4); APP.first = false; APP.status = "대기 — 다음 15분봉 마감에 첫 스캔"; evt("시작: 종목 " + APP.syms.length + "개, BTC " + APP.regime.all); }
+        const due15 = APP.next15 + TF_MS["15m"];
+        if (now >= due15 + CFG.SCAN_DELAY_S * 1000) {
+          if (now >= APP.next1h + TF_MS["1h"] + CFG.SCAN_DELAY_S * 1000) { const t1 = Math.floor((now - CFG.SCAN_DELAY_S * 1000) / TF_MS["1h"]) * TF_MS["1h"]; await scan("1h", t1); APP.next1h = t1; }
+          const t15 = Math.floor((now - CFG.SCAN_DELAY_S * 1000) / TF_MS["15m"]) * TF_MS["15m"]; await scan("15m", t15); APP.next15 = t15;
+        }
+        await priceTick();
+      } finally { APP.scanning = false; }
+    }
+    banner(Date.now() < NET.ban ? "■ " + NET.msg : "");
+  } catch (e) { APP.status = "오류: " + e.message; if (/Failed to fetch|NetworkError|CORS/i.test(e.message) && !VIA_SERVER) banner("바이낸스 직접 연결 실패(CORS/네트워크). 1225_START bat(로컬 서버)로 다시 여세요."); }
+  if (now - APP.lastSnap > 60e3) { APP.lastSnap = now; writeSnapshots(); }
+}
+
+// ═══════════════════════ 화면 ═══════════════════════
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const today = () => dayKST(APP.nowFn());
+function renderAll() {
+  const S = APP.S, now = APP.nowFn(), td = today(), tr = S.trades;
+  $("clock").textContent = "한국시간 " + new Date(now + KST_OFF).toISOString().slice(0, 19).replace("T", " ");
+  $("tick").textContent = APP.status;
+  $("api").textContent = `API 무게 ${NET.weight || NET.self || 0}/2400 · 호출 ${NET.calls} · 오류 ${NET.err}` + (["BTCUSDT", "ETHUSDT", "SOLUSDT", "XRPUSDT"].map(s => APP.price[s] ? ` · ${s.replace("USDT", "")} ${APP.price[s]}` : "").join(""));
+  $("store").textContent = STORE.mode === "server" ? `저장: data\\ 자동 (${STORE.ok}회${STORE.fail ? ", 실패 " + STORE.fail : ""})` : STORE.mode === "fsapi" ? `저장: 연결폴더\\data (${STORE.ok}회)` : "저장: 미연결 (CSV 받기 사용)";
+  $("store").className = "badge " + (STORE.mode === "none" || STORE.fail ? "y" : "g");
+  $("bPause").textContent = S.paused ? "신규진입 재개" : "신규진입 중단"; $("bPause").className = S.paused ? "on" : "";
+  // BTC
+  const R = APP.regime, row = (n, x) => `<tr><td>${n}</td><td class="${x.s === "상승" ? "g" : x.s === "하락" ? "r" : "w"}">${x.s}</td><td class="n">${f(x.c, 1)}</td><td class="n">${f(x.e20, 1)}</td><td class="n">${f(x.e50, 1)}</td></tr>`;
+  $("pBTC").innerHTML = `<div class="big ${R.all === "상승" ? "g" : R.all === "하락" ? "r" : "w"}">${R.all === "상승" ? "▲ 이중 상승" : R.all === "하락" ? "▼ 이중 하락" : "◆ 중립"}</div>
+   <div class="mu">진입 허용: <b class="w">${R.allow > 0 ? "롱만" : R.allow < 0 ? "숏만" : "롱·숏 둘 다"}</b> (4H·1H 둘 다 같은 방향일 때만 한쪽 차단)</div>
+   <table><tr><th>봉</th><th>상태</th><th class="n">종가</th><th class="n">EMA20</th><th class="n">EMA50</th></tr>${row("4H", R.h4)}${row("1H", R.h1)}</table>
+   <div class="mu">판정: 종가와 EMA20 둘 다 EMA50 위=상승, 아래=하락 · 진입봉 15분(일부 1시간)</div>`;
+  // 오늘 진입
+  let h = "";
+  for (const G of GROUPS) { const ts = TRACKS.filter(t => t.g === G.id); const n = ts.reduce((s, t) => s + (S.dayCnt[td + "|" + t.id] || 0), 0), goal = ts.length * CFG.DAY_TARGET;
+    h += `<div><b>${G.id} ${G.name}</b> <span class="mu">${ts.length}트랙</span> <span style="float:right">오늘 ${n} / ${goal}</span></div><div class="bar"><i style="width:${Math.min(100, n / goal * 100)}%;background:${n >= goal * 0.5 ? "var(--g)" : "var(--y)"}"></i></div>`; }
+  const ttot = TRACKS.reduce((s, t) => s + (S.dayCnt[td + "|" + t.id] || 0), 0);
+  h += `<div class="mu">합계 ${ttot}건 · 다음 15분 스캔 ${APP.next15 ? hmKST(APP.next15 + TF_MS["15m"]) : "-"}+${CFG.SCAN_DELAY_S}초 · 트랙별 진입간격 ${CFG.GAP_MIN}분</div>`;
+  $("pToday").innerHTML = h;
+  // 핵심 3
+  const st = stats(tr), [jd, jc] = judge(st), hold = S.pos.map(holdROI);
+  $("hCore").innerHTML = `핵심 3지표 — 전체 트랙 청산 기준 (비용 제외) <span class="${jc}">${jd}${st.n < 30 ? "(" + st.n + "건)" : ""}</span>`;
+  $("pCore").innerHTML = `<div class="kp"><div><small>순기대수익률 EV (ROI%)</small><span class="big ${cl(st.ev)}">${isFinite(st.ev) ? (st.ev > 0 ? "+" : "") + st.ev.toFixed(2) + "%" : "N/A"}</span></div>
+   <div><small>손익비 RR</small><span class="big ${st.rr >= 1.5 ? "g" : "r"}">${isFinite(st.rr) ? st.rr.toFixed(2) : "N/A"}</span></div>
+   <div><small>승률 (본전 ${f(st.be, 1)}%)</small><span class="big ${st.win > st.be ? "g" : "r"}">${isFinite(st.win) ? st.win.toFixed(2) + "%" : "N/A"}</span></div></div>
+   <div class="mu" style="margin-top:5px">청산 ${st.n}건 · EV ${f(st.evR)}R · PF ${f(st.pf)} · 실현 ${f(st.pnl)} USDT · 보유 ${S.pos.length}건 평균 ${hold.length ? f(hold.reduce((a, b) => a + b, 0) / hold.length) + "%" : "N/A"}<br>판정: 30건 미만 보류 / EV&gt;0·RR≥1.5 합격 / +EV≥1%·RR≥2·PF≥1.5 우수. 승률은 본전승률(1÷(1+RR))보다 높으면 녹색.</div>`;
+  renderGroups(); renderSide(); renderTab(); renderSelf();
+  $("pEv").innerHTML = S.events.slice(0, 60).map(e => `<div><span class="mu">${e.time}</span> ${esc(e.msg)}</div>`).join("");
+  $("foot").innerHTML = `${FILE} · 연결: ${VIA_SERVER ? "로컬 서버 프록시 (localhost)" : "바이낸스 직접"} · 마지막 저장 ${STORE.last || "-"}${STORE.err ? " · <span class='r'>저장오류 " + esc(STORE.err) + "</span>" : ""} · 상태는 브라우저에 저장되어 다시 열어도 이어집니다 · 수익을 보장하지 않습니다(비용 제외 성적이라 실거래는 더 나쁨)`;
+}
+function grpStats(ids) {
+  const S = APP.S, tr = S.trades.filter(t => ids.includes(t.tid)), ps = S.pos.filter(p => ids.includes(p.tid)), hr = ps.map(holdROI);
+  return { st: stats(tr), hold: ps.length, hAvg: hr.length ? hr.reduce((a, b) => a + b, 0) / hr.length : NaN, hWin: hr.length ? hr.filter(x => x > 0).length / hr.length * 100 : NaN,
+    lst: stats(tr.filter(t => t.side === "LONG")), sst: stats(tr.filter(t => t.side === "SHORT")), today: ids.reduce((s, id) => s + (S.dayCnt[today() + "|" + id] || 0), 0) };
+}
+function renderGroups() {
+  let h = `<table><tr><th>그룹</th><th class="n">트랙</th><th class="n">청산</th><th class="n">EV%</th><th class="n">RR</th><th class="n">승률</th><th class="n">청산평균%</th><th class="n">순익 USDT</th><th class="n">보유</th><th class="n">보유평균%</th><th class="n">롱EV</th><th class="n">숏EV</th><th class="n">오늘/목표</th><th>판정</th></tr>`;
+  const rnd = grpStats(["T20"]);
+  for (const G of GROUPS) {
+    const ids = TRACKS.filter(t => t.g === G.id).map(t => t.id), x = grpStats(ids), [j, c] = judge(x.st);
+    h += `<tr><td><b>${G.id} ${G.name}</b> <span class="mu">${G.desc}</span></td><td class="n">${ids.length}</td><td class="n">${x.st.n}</td><td class="n">${fmtP(x.st.ev)}</td><td class="n">${fmtRR(x.st.rr)}</td><td class="n">${fmtW(x.st)}</td><td class="n">${fmtP(x.st.avg)}</td><td class="n">${fmtP(x.st.pnl)}</td><td class="n">${x.hold}</td><td class="n">${fmtP(x.hAvg)}</td><td class="n">${fmtP(x.lst.ev)}</td><td class="n">${fmtP(x.sst.ev)}</td><td class="n">${x.today}/${ids.length * CFG.DAY_TARGET}</td><td class="${c}">${j}${G.id !== "G0" && x.st.n >= 30 && rnd.st.n >= 30 && x.st.ev <= rnd.st.ev ? ' <span class="r">무작위↓</span>' : ""}</td></tr>`;
+  }
+  $("pGroup").innerHTML = h + "</table>";
+}
+function renderSide() {
+  const S = APP.S, td = today(), now = APP.nowFn(), ttr = S.trades.filter(t => t.day === td), hr = S.pos.map(holdROI), a = stats(S.trades), b = stats(ttr);
+  const real = S.trades.reduce((s, t) => s + t.pnl, 0), un = S.pos.reduce((s, p) => s + CFG.NOTIONAL * holdROI(p) / CFG.LEV / 100, 0), cap = CFG.CAPITAL * TRACKS.length;
+  const hAvg = hr.length ? hr.reduce((x, y) => x + y, 0) / hr.length : NaN;
+  $("pSum").innerHTML = `<div class="kv"><div class="mu">구분</div><div class="mu">오늘</div><div class="mu">누적</div>
+   <div>보유</div><div>${S.pos.length}건</div><div>평균 ${fmtP(hAvg)}%</div>
+   <div>청산</div><div>${b.n}건 · 평균 ${fmtP(b.avg)}%</div><div>${a.n}건 · 평균 ${fmtP(a.avg)}%</div>
+   <div>승률</div><div>${fmtW(b)}</div><div>${fmtW(a)}</div>
+   <div>핵심3</div><div>EV ${fmtP(b.ev)} RR ${fmtRR(b.rr)}</div><div>EV ${fmtP(a.ev)} RR ${fmtRR(a.rr)}</div>
+   <div>실현</div><div>${fmtP(b.pnl)}</div><div>${fmtP(real)} USDT</div>
+   <div>미실현</div><div></div><div>${fmtP(un)} USDT</div>
+   <div>종합</div><div></div><div>${fmtP(real + un)} (${fmtP((real + un) / cap * 100)}%)</div>
+   <div>잔고합</div><div></div><div>${(cap + real).toFixed(2)}</div>
+   <div>오늘 진입</div><div>${TRACKS.reduce((s, t) => s + (S.dayCnt[td + "|" + t.id] || 0), 0)}건</div><div>목표 ${TRACKS.length * CFG.DAY_TARGET}</div></div>
+   <div class="mu" style="margin-top:5px">자본 트랙당 ${CFG.CAPITAL.toLocaleString()} · ${CFG.LEV}배 · 1건 ${CFG.NOTIONAL.toLocaleString()} USDT · 비용 0<br>보유 승률 ${f(hr.length ? hr.filter(x => x > 0).length / hr.length * 100 : NaN, 1)}% (미실현은 판정에 안 씀: 이긴 것만 남는 착시)</div>`;
+}
+const TABS = [["track", "트랙 비교 (20)"], ["hold", "보유"], ["closed", "청산 거래"], ["daily", "날짜별"], ["sym", "종목별"], ["block", "진입금지 사유"], ["bt", "백테스트·OOS"], ["rules", "진입·청산 규칙"]];
+function renderTab(force) {
+  const box = $("pTab");
+  if (!force && box.contains(document.activeElement) && document.activeElement.tagName === "SELECT") return;
+  const sc = box.querySelector(".scroll"), top = sc ? sc.scrollTop : 0;
+  $("tabs").innerHTML = TABS.map(([k, n]) => `<button class="${APP.tab === k ? "on" : ""}" data-tab="${k}">${n}</button>`).join("");
+  const S = APP.S, now = APP.nowFn(), td = today(); let h = "";
+  if (APP.tab === "track") {
+    const rnd = stats(S.trades.filter(t => t.tid === "T20"));
+    h = `<div class="scroll"><table><tr><th>트랙</th><th>이름</th><th>봉</th><th>출구</th><th class="n">청산</th><th class="n">EV%</th><th class="n">RR</th><th class="n">승률</th><th class="n">본전</th><th class="n">EV R</th><th class="n">롱 EV</th><th class="n">숏 EV</th><th class="n">보유</th><th class="n">보유평균%</th><th class="n">오늘/10</th><th class="n">잔고</th><th>판정</th></tr>`;
+    for (const G of GROUPS) {
+      h += `<tr class="grp"><td colspan="17">${G.id} ${G.name} — ${G.desc}</td></tr>`;
+      for (const T of TRACKS.filter(t => t.g === G.id)) {
+        const x = grpStats([T.id]), [j, c] = judge(x.st), bal = CFG.CAPITAL + x.st.pnl;
+        h += `<tr><td>${T.id}</td><td title="${esc(T.rule)}">${T.name}</td><td>${T.tf}</td><td>${T.ex === "MR" ? "TP 2R" : "계단+트레일"}</td><td class="n">${x.st.n}</td><td class="n">${fmtP(x.st.ev)}</td><td class="n">${fmtRR(x.st.rr)}</td><td class="n">${fmtW(x.st)}</td><td class="n mu">${f(x.st.be, 1)}</td><td class="n">${fmtP(x.st.evR)}</td><td class="n">${fmtP(x.lst.ev)}</td><td class="n">${fmtP(x.sst.ev)}</td><td class="n">${x.hold}</td><td class="n">${fmtP(x.hAvg)}</td><td class="n">${x.today}/${CFG.DAY_TARGET}</td><td class="n">${bal.toFixed(0)}</td><td class="${c}">${j}${T.id !== "T20" && x.st.n >= 30 && rnd.n >= 30 && x.st.ev <= rnd.ev ? ' <span class="r">무작위↓</span>' : ""}</td></tr>`;
+      }
+    }
+    h += `</table></div><div class="mu">EV%=건당 평균 ROI(10배, 비용 제외) · RR=평균이익÷평균손실 · 본전=본전승률 · 무작위↓=대조군보다 못함 · 30건 미만 보류</div>`;
+  } else if (APP.tab === "hold") {
+    const ps = [...S.pos].sort((a, b) => holdROI(b) - holdROI(a));
+    h = `<div class="mu">보유 ${ps.length}건 · 평균 ${fmtP(ps.length ? ps.map(holdROI).reduce((a, b) => a + b, 0) / ps.length : NaN)}% · 미실현은 확정 전</div><div class="scroll"><table><tr><th>트랙</th><th>종목</th><th>방향</th><th>진입시각</th><th class="n">진입가</th><th class="n">현재가</th><th class="n">수익률%</th><th class="n">R</th><th class="n">손절가</th><th class="n">TP</th><th>고정</th><th class="n">보유분</th><th>진입근거</th></tr>` +
+      ps.map(p => `<tr><td>${p.tid}</td><td>${p.sym.replace("USDT", "")}</td><td class="${p.side > 0 ? "g" : "r"}">${p.side > 0 ? "▲ LONG" : "▼ SHORT"}</td><td>${hmKST(p.t)}</td><td class="n">${+p.entry.toPrecision(6)}</td><td class="n">${+p.cur.toPrecision(6)}</td><td class="n">${fmtP(holdROI(p))}</td><td class="n">${fmtP(rOf(p, p.cur), 1)}</td><td class="n">${+p.sl.toPrecision(6)}</td><td class="n">${p.tp ? +p.tp.toPrecision(6) : "—"}</td><td class="mu">${p.lock || "-"}</td><td class="n">${Math.round((now - p.t) / 60e3)}</td><td class="mu">${esc(p.why)}</td></tr>`).join("") + "</table></div>";
+  } else if (APP.tab === "closed") {
+    const F = APP.filt, list = S.trades.filter(t => (!F.tid || t.tid === F.tid) && (!F.side || t.side === F.side) && (!F.reason || t.reason === F.reason)).slice().reverse();
+    const pages = Math.max(1, Math.ceil(list.length / 50)); APP.page = Math.min(APP.page, pages - 1); const pg = list.slice(APP.page * 50, APP.page * 50 + 50), fs = stats(list);
+    const opt = (k, arr) => `<select data-f="${k}"><option value="">${{ tid: "트랙 전체", side: "방향 전체", reason: "사유 전체" }[k]}</option>${arr.map(v => `<option ${F[k] === v ? "selected" : ""}>${v}</option>`).join("")}</select>`;
+    h = `<div>${opt("tid", TRACKS.map(t => t.id))} ${opt("side", ["LONG", "SHORT"])} ${opt("reason", ["손절", "이익고정", "트레일익절", "목표익절", "시간손절", "최대보유"])} <button data-pg="-1">◀</button> ${APP.page + 1}/${pages} (${list.length}건) <button data-pg="1">▶</button> · 이 조건 EV ${fmtP(fs.ev)} RR ${fmtRR(fs.rr)} 승률 ${fmtW(fs)}</div>
+     <div class="scroll"><table><tr><th>#</th><th>트랙</th><th>종목</th><th>방향</th><th>진입</th><th>청산</th><th class="n">진입가</th><th class="n">청산가</th><th class="n">수익률%</th><th class="n">R</th><th class="n">USDT</th><th>사유</th><th>판정</th><th>잘된 점</th><th>못된 점</th><th>진입근거</th></tr>` +
+      pg.map(t => `<tr><td>${t.no}</td><td>${t.tid}</td><td>${t.sym.replace("USDT", "")}</td><td class="${t.side === "LONG" ? "g" : "r"}">${t.side === "LONG" ? "▲" : "▼"} ${t.side}</td><td>${t.t_in}</td><td>${t.t_out}</td><td class="n">${+(+t.entry).toPrecision(6)}</td><td class="n">${+(+t.exit).toPrecision(6)}</td><td class="n">${fmtP(t.roi)}</td><td class="n">${fmtP(t.R)}</td><td class="n">${fmtP(t.pnl)}</td><td>${t.reason}</td><td class="${t.verdict === "계획대로" ? "g" : /역행|손절/.test(t.verdict) ? "r" : "y"}">${t.verdict}</td><td class="g">${esc(t.good)}</td><td class="r">${esc(t.bad)}</td><td class="mu">${esc(t.why_in)}</td></tr>`).join("") + "</table></div>";
+  } else if (APP.tab === "daily") {
+    const days = [...new Set(S.trades.map(t => t.day))].sort().reverse().slice(0, 14);
+    h = `<table><tr><th>날짜(한국 00시)</th><th class="n">건</th><th class="n">EV%</th><th class="n">RR</th><th class="n">승률</th><th class="n">순익 USDT</th><th>판정</th><th>1위 트랙</th><th>꼴찌 트랙</th></tr>` + days.map(d => {
+      const dt = S.trades.filter(t => t.day === d), st = stats(dt), [j, c] = judge(st);
+      const by = TRACKS.map(T => [T.id, stats(dt.filter(t => t.tid === T.id))]).filter(x => x[1].n >= 3).sort((a, b) => b[1].ev - a[1].ev);
+      return `<tr><td>${d}</td><td class="n">${st.n}</td><td class="n">${fmtP(st.ev)}</td><td class="n">${fmtRR(st.rr)}</td><td class="n">${fmtW(st)}</td><td class="n">${fmtP(st.pnl)}</td><td class="${c}">${j}</td><td>${by[0] ? by[0][0] + " " + f(by[0][1].ev) : "-"}</td><td>${by.length > 1 ? by[by.length - 1][0] + " " + f(by[by.length - 1][1].ev) : "-"}</td></tr>`; }).join("") + "</table>";
+  } else if (APP.tab === "sym") {
+    const m = {}; for (const t of S.trades) (m[t.sym] = m[t.sym] || []).push(t);
+    const arr = Object.entries(m).map(([s, v]) => [s, stats(v)]).sort((a, b) => b[1].pnl - a[1].pnl);
+    const rowf = ([s, st]) => `<tr><td>${s.replace("USDT", "")}</td><td class="n">${st.n}</td><td class="n">${fmtP(st.ev)}</td><td class="n">${fmtRR(st.rr)}</td><td class="n">${fmtW(st)}</td><td class="n">${fmtP(st.pnl)}</td></tr>`;
+    h = `<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div><b class="g">상위 15</b><table><tr><th>종목</th><th class="n">건</th><th class="n">EV%</th><th class="n">RR</th><th class="n">승률</th><th class="n">순익</th></tr>${arr.slice(0, 15).map(rowf).join("")}</table></div><div><b class="r">하위 15 (반복 손실 종목 확인)</b><table><tr><th>종목</th><th class="n">건</th><th class="n">EV%</th><th class="n">RR</th><th class="n">승률</th><th class="n">순익</th></tr>${arr.slice(-15).reverse().map(rowf).join("")}</table></div></div>`;
+  } else if (APP.tab === "block") {
+    const rows = Object.entries(S.block).filter(([k]) => k.startsWith(td)).map(([k, v]) => { const [, tid, why] = k.split("|"); return [tid, why, v]; }).sort((a, b) => b[2] - a[2]);
+    h = `<div class="mu">오늘 신호가 났지만 진입하지 못한 이유 (진입 수가 10건에 못 미칠 때 원인 확인)</div><div class="scroll"><table><tr><th>트랙</th><th>이름</th><th>사유</th><th class="n">건</th></tr>${rows.map(r => `<tr><td>${r[0]}</td><td>${TMAP[r[0]]?.name || ""}</td><td>${r[1]}</td><td class="n">${r[2]}</td></tr>`).join("")}</table></div>`;
+  } else if (APP.tab === "bt") {
+    h = renderBT();
+  } else if (APP.tab === "rules") {
+    h = `<table><tr><th>트랙</th><th>그룹</th><th>봉</th><th>진입 조건</th><th>청산</th></tr>${TRACKS.map(T => `<tr><td>${T.id} ${T.name}</td><td>${T.g}</td><td>${T.tf}</td><td>${esc(T.rule)}</td><td>${T.ex === "MR" ? "손절 1R · TP 2R · 12봉 시간손절" : "손절 1R · +2R→+1R · +3R→+2R 고정 · +2R부터 1.5ATR 트레일 · 16봉 시간손절"}</td></tr>`).join("")}</table>
+     <div class="mu" style="margin-top:6px">공통: 손절 1R = 1.5×ATR14 (가격 0.5~3%, 3% 넘으면 진입 안 함 → 1건 최대손실 ROI -30%) · 같은 트랙 같은 종목 1포지션 · 손절 종목 2시간 금지 · 트랙당 동시 10건 · 진입간격 90분 · 스캔당 1건 · 최대보유 48시간 · BTC 4H+1H 이중상승=롱만, 이중하락=숏만<br>손익구조 원칙: 손실 1번이 이익 1번보다 크면 이익 여러 번을 한 번에 깎아먹는다 → 손절은 항상 1R로 고정하고, 이익은 2R 이상(TP) 또는 계단고정·트레일로 키운다. 본전이동은 +1R 전에는 하지 않는다.</div>`;
+  }
+  box.innerHTML = h;
+  const sc2 = box.querySelector(".scroll"); if (sc2) sc2.scrollTop = top;
+}
+function renderSelf() {
+  const S = APP.S, tr = S.trades, st = stats(tr), lines = [];
+  lines.push(`<div>${isFinite(st.ev) ? (st.ev > 0 ? "EV ✓" : "EV ✗") : "EV -"} ${fmtP(st.ev)} | RR ${fmtRR(st.rr)} ${st.rr >= 1.5 ? "✓" : "✗(1.50)"} | 승률 ${fmtW(st)} (본전 ${f(st.be, 1)}%)</div>`);
+  if (tr.length < 30) { lines.push(`<div class="y">청산 ${tr.length}건 — 30건까지 데이터 축적 (조건 변경 보류)</div>`); }
+  const by = TRACKS.map(T => [T, stats(tr.filter(t => t.tid === T.id))]).filter(x => x[1].n >= 10).sort((a, b) => b[1].ev - a[1].ev);
+  const good = [], bad = [];
+  if (by.length) { good.push(`1위 ${by[0][0].id} ${by[0][0].name} EV ${f(by[0][1].ev)}%`); bad.push(`꼴찌 ${by[by.length - 1][0].id} ${by[by.length - 1][0].name} EV ${f(by[by.length - 1][1].ev)}%`); }
+  const loss = tr.filter(t => t.R <= 0), wins = tr.filter(t => t.R > 0);
+  const adv = loss.length ? loss.filter(t => t.mae15R <= -0.7).length / loss.length * 100 : NaN;
+  const giveback = wins.length ? wins.filter(t => t.verdict === "수익반납").length / wins.length * 100 : NaN;
+  const avgL = loss.length ? loss.reduce((s, t) => s + t.R, 0) / loss.length : NaN, avgW = wins.length ? wins.reduce((s, t) => s + t.R, 0) / wins.length : NaN;
+  if (isFinite(avgL)) (avgL >= -1.05 ? good : bad).push(`평균손실 ${f(avgL)}R ${avgL >= -1.05 ? "(1R 이내 유지)" : "(1R 초과 — 손절 미끄러짐)"}`);
+  if (isFinite(avgW)) (avgW >= 2 ? good : bad).push(`평균이익 ${f(avgW)}R ${avgW >= 2 ? "(목표 2R↑)" : "(2R 미만 — 이익을 더 키워야)"}`);
+  if (isFinite(adv)) (adv < 25 ? good : bad).push(`진입직후 역행 ${f(adv, 0)}%`);
+  if (isFinite(giveback) && giveback >= 30) bad.push(`수익반납 ${f(giveback, 0)}%`);
+  const rs = stats(tr.filter(t => t.tid === "T20")), beat = by.filter(x => x[0].id !== "T20" && rs.n >= 30 && x[1].ev > rs.ev).length;
+  if (rs.n >= 30) lines.push(`<div>무작위 대조군 EV ${fmtP(rs.ev)} — 이긴 트랙 ${beat}/${by.length - 1}</div>`);
+  lines.push(`<div class="g">잘된 점: ${good.join(" · ") || "-"}</div><div class="r">못된 점: ${bad.join(" · ") || "-"}</div>`);
+  const nx = []; if (isFinite(adv) && adv >= 25) nx.push("진입 직후 역행 감소(확인봉 1개 추가 후보)"); if (isFinite(avgW) && avgW < 2) nx.push("트레일 시작 2R→1.5R 또는 TP 3R 비교"); if (!nx.length) nx.push(tr.length < 100 ? "100건까지 표본 확대" : "현재 조건 유지, OOS 백테스트로 재확인");
+  lines.push(`<div class="b">다음 할 일(후보): ${nx.join(" · ")}</div>`);
+  $("pSelf").innerHTML = lines.join("");
+}
+
+// ═══════════════════════ 백테스트 (같은 엔진, 과거 캔들) ═══════════════════════
+async function runBacktest() {
+  const days = +prompt("백테스트 기간(일, 15~60). 앞 60% 학습 / 뒤 40% OOS 검증으로 나눕니다.", "30"); if (!days) return;
+  const nsym = +prompt("종목 수 (거래대금 상위, 20~100). 많을수록 API를 많이 씁니다.", "60"); if (!nsym) return;
+  APP.bt = { status: "데이터 받는 중…", res: null }; APP.tab = "bt"; renderAll();
+  try {
+    if (!APP.syms.length) await refreshUniverse();
+    const syms = APP.syms.slice(0, nsym), end = Math.floor(Date.now() / TF_MS["15m"]) * TF_MS["15m"], start = end - days * 864e5;
+    const get = async (s, tf, from) => { let rows = [], st = from; while (st < end) { const r = await api("/v1/klines", { symbol: s, interval: tf, startTime: st, limit: 1500 }); if (!r.length) break; rows = rows.concat(r); st = +r[r.length - 1][0] + TF_MS[tf]; if (r.length < 1500) break; await new Promise(z => setTimeout(z, 150)); } return toK(rows); };
+    const data15 = {}, data1h = {}; let k = 0;
+    await pool(syms, 3, async (s) => { data15[s] = await get(s, "15m", start - 210 * TF_MS["15m"]); data1h[s] = await get(s, "1h", start - 230 * TF_MS["1h"]); APP.bt.status = `데이터 ${++k}/${syms.length}`; renderTab(); });
+    const b4 = await get("BTCUSDT", "4h", start - 120 * TF_MS["4h"]);
+    APP.bt.status = "계산 중…"; renderTab(); await new Promise(z => setTimeout(z, 30));
+    const res = backtestCore(data15, data1h, b4, start, end, APP.vol);
+    APP.bt = { status: `완료 ${hmKST(Date.now())} · ${days}일 · ${syms.length}종목`, res, days, nsym: syms.length };
+    const rows = res.trades.map(t => csvLine(t, COLS.trades)).join("");
+    const stamp = new Date(Date.now() + KST_OFF).toISOString().slice(0, 16).replace(/[-:T]/g, "");
+    await writeFile(`bt_${stamp}_trades.csv`, COLS.trades.join(",") + "\n" + rows, false);
+    await writeFile(`bt_${stamp}_summary.csv`, btSummaryCSV(res), false);
+    evt(`백테스트 완료: ${days}일 ${syms.length}종목 청산 ${res.trades.length}건`);
+  } catch (e) { APP.bt = { status: "실패: " + e.message, res: null }; }
+  renderAll();
+}
+// 실시간과 같은 함수(TRACKS.fn, tryEnter, onBar, closePos)로 15분 단위 재생
+function backtestCore(data15, data1h, b4, start, end, vol) {
+  const S = newState(); S.start = start;
+  const ind15 = {}, ind1h = {}, idx15 = {}, idx1h = {};
+  for (const s in data15) { if (!data15[s] || data15[s].c.length < 260) continue; ind15[s] = indicators(data15[s]); idx15[s] = new Map(ind15[s].t.map((t, i) => [t, i])); }
+  for (const s in data1h) { if (!data1h[s] || data1h[s].c.length < 230) continue; ind1h[s] = indicators(data1h[s]); idx1h[s] = new Map(ind1h[s].t.map((t, i) => [t, i])); }
+  const I4 = indicators(b4), bI = ind1h.BTCUSDT;
+  const sub = (I, n) => { const o = {}; for (const k of ["c", "e20", "e50", "t"]) o[k] = I[k].slice(0, n); o.n = n; return o; };
+  const T15 = TRACKS.filter(t => t.tf === "15m" && !t.random), T1h = TRACKS.filter(t => t.tf === "1h");
+  for (let t = start; t < end; t += TF_MS["15m"]) {
+    const tc = t + TF_MS["15m"];
+    // 보유 포지션 15분봉 처리
+    for (const p of [...S.pos]) { const I = ind15[p.sym], i = idx15[p.sym] && idx15[p.sym].get(t); if (i == null || t + TF_MS["15m"] <= p.t) continue;
+      const r = onBar(p, { t, o: I.o[i], h: I.h[i], l: I.l[i], c: I.c[i] }, tc, p.tf === "15m", p.tf === "15m" ? I.atr[i] : 0); if (r) closePos(S, p, r[0], r[1], tc); }
+    // BTC 장세 (완성봉)
+    let regime = { all: "중립", allow: 0 };
+    if (bI) { const n1 = (() => { const i = idx1h.BTCUSDT.get(Math.floor(tc / TF_MS["1h"]) * TF_MS["1h"] - TF_MS["1h"]); return i == null ? null : i + 1; })();
+      let n4 = 0; while (n4 < I4.n && I4.t[n4] + TF_MS["4h"] <= tc) n4++;
+      if (n1 && n4 > 60) regime = btcRegime(sub(bI, n1), sub(I4, n4)); }
+    const cands = [], ctx = { rand: () => rnd(S), rs: null };
+    const live = [];
+    for (const s in ind15) { const i = idx15[s].get(t); if (i == null || i < 210) continue; live.push(s); const I = ind15[s];
+      for (const T of T15) { const sig = T.fn(I, i, ctx); if (sig) cands.push({ tid: T.id, sym: s, sig, price: I.c[i], atr: I.atr[i], vol: vol[s] || 0 }); } }
+    if (tc % TF_MS["1h"] === 0) {
+      const th = tc - TF_MS["1h"]; let rsMap = null;
+      if (bI) { const bi = idx1h.BTCUSDT.get(th); if (bi != null && bi > 7) { const bret = bI.c[bi] / bI.c[bi - 6] - 1, arr = [];
+        for (const s in ind1h) { const j = idx1h[s].get(th); if (j != null && j > 7) arr.push([s, ind1h[s].c[j] / ind1h[s].c[j - 6] - 1 - bret]); }
+        arr.sort((a, b) => a[1] - b[1]); rsMap = {}; arr.forEach(([s], j) => rsMap[s] = j / Math.max(1, arr.length - 1)); } }
+      for (const s in ind1h) { const i = idx1h[s].get(th); if (i == null || i < 210) continue; const I = ind1h[s]; ctx.rs = rsMap ? rsMap[s] : null;
+        for (const T of T1h) { const sig = T.fn(I, i, ctx); if (sig) cands.push({ tid: T.id, sym: s, sig, price: I.c[i], atr: I.atr[i], vol: vol[s] || 0 }); }
+        for (const p of [...S.pos]) if (p.sym === s && p.tf === "1h" && th >= p.t) { p.bars++; p.atr = I.atr[i]; if (p.bars >= CFG.TIME_BARS[p.ex] && p.mfeR < CFG.TIME_MIN_R) closePos(S, p, I.c[i], "시간손절", tc); } }
+    }
+    if (live.length && rnd(S) < CFG.DAY_TARGET / 96 * 1.1) { const s = live[Math.floor(rnd(S) * live.length)], I = ind15[s], i = idx15[s].get(t);
+      cands.push({ tid: "T20", sym: s, sig: { side: regime.allow || (rnd(S) < 0.5 ? 1 : -1), why: "무작위" }, price: I.c[i], atr: I.atr[i], vol: vol[s] || 0 }); }
+    tryEnter(S, tc, cands, regime, null);
+  }
+  const split = start + (end - start) * 0.6;
+  return { trades: S.trades, open: S.pos.length, split, start, end, dayCnt: S.dayCnt, block: S.block, days: (end - start) / 864e5 };
+}
+function btRows(res) {
+  const out = [], rnd = stats(res.trades.filter(t => t.tid === "T20"));
+  for (const T of TRACKS) {
+    const tr = res.trades.filter(t => t.tid === T.id), st = stats(tr), a = stats(tr.filter(t => t.ts_in < res.split)), b = stats(tr.filter(t => t.ts_in >= res.split));
+    const stable = a.n >= 10 && b.n >= 10 ? (a.ev > 0 && b.ev > 0 ? "안정" : a.ev > 0 && b.ev <= 0 ? "과적합의심" : a.ev <= 0 && b.ev <= 0 ? "둘다−" : "관찰") : "표본부족";
+    out.push({ T, st, a, b, perDay: tr.length / res.days, stable, beat: T.id !== "T20" && rnd.n >= 30 && st.n >= 30 ? st.ev > rnd.ev : null,
+      L: stats(tr.filter(t => t.side === "LONG")), Sh: stats(tr.filter(t => t.side === "SHORT")), avgW: (() => { const w = tr.filter(t => t.R > 0); return w.length ? w.reduce((s, t) => s + t.R, 0) / w.length : NaN; })(), avgL: (() => { const w = tr.filter(t => t.R <= 0); return w.length ? w.reduce((s, t) => s + t.R, 0) / w.length : NaN; })() });
+  }
+  return out;
+}
+function btSummaryCSV(res) {
+  const cols = ["track", "name", "group", "tf", "n", "per_day", "ev_pct", "rr", "win_pct", "be_win_pct", "ev_R", "avg_win_R", "avg_loss_R", "learn_ev", "oos_ev", "long_ev", "short_ev", "stability", "beat_random", "judge"];
+  return cols.join(",") + "\n" + btRows(res).map(r => csvLine({ track: r.T.id, name: r.T.name, group: r.T.g, tf: r.T.tf, n: r.st.n, per_day: r.perDay, ev_pct: r.st.ev, rr: r.st.rr, win_pct: r.st.win, be_win_pct: r.st.be, ev_R: r.st.evR, avg_win_R: r.avgW, avg_loss_R: r.avgL, learn_ev: r.a.ev, oos_ev: r.b.ev, long_ev: r.L.ev, short_ev: r.Sh.ev, stability: r.stable, beat_random: r.beat == null ? "" : r.beat ? "Y" : "N", judge: judge(r.st)[0] }, cols)).join("");
+}
+function renderBT() {
+  const B = APP.bt; if (!B) return `<div class="mu">[백테스트] 버튼: 최근 N일 과거 캔들로 20트랙을 같은 엔진으로 재생합니다. 앞 60%=학습, 뒤 40%=OOS 검증. 설정은 학습 구간만 보고 고르세요.</div>`;
+  if (!B.res) return `<div class="y">${esc(B.status)}</div>`;
+  const rows = btRows(B.res), all = stats(B.res.trades);
+  return `<div>${esc(B.status)} · 전체 청산 ${all.n}건 EV ${fmtP(all.ev)} RR ${fmtRR(all.rr)} 승률 ${fmtW(all)} · 학습/OOS 경계 ${hmKST(B.res.split)} · 결과 CSV: data\\bt_*.csv</div>
+  <div class="scroll"><table><tr><th>트랙</th><th>이름</th><th>봉</th><th class="n">건</th><th class="n">하루</th><th class="n">EV%</th><th class="n">RR</th><th class="n">승률</th><th class="n">평균이익R</th><th class="n">평균손실R</th><th class="n">학습EV</th><th class="n">OOS EV</th><th class="n">롱EV</th><th class="n">숏EV</th><th>안정성</th><th>무작위</th><th>판정</th></tr>` +
+  rows.map(r => { const [j, c] = judge(r.st); return `<tr><td>${r.T.id}</td><td>${r.T.name}</td><td>${r.T.tf}</td><td class="n">${r.st.n}</td><td class="n">${r.perDay.toFixed(1)}</td><td class="n">${fmtP(r.st.ev)}</td><td class="n">${fmtRR(r.st.rr)}</td><td class="n">${fmtW(r.st)}</td><td class="n">${fmtP(r.avgW)}</td><td class="n">${fmtP(r.avgL)}</td><td class="n">${fmtP(r.a.ev)}</td><td class="n">${fmtP(r.b.ev)}</td><td class="n">${fmtP(r.L.ev)}</td><td class="n">${fmtP(r.Sh.ev)}</td><td class="${r.stable === "안정" ? "g" : r.stable === "관찰" || r.stable === "표본부족" ? "y" : "r"}">${r.stable}</td><td>${r.beat == null ? "-" : r.beat ? '<span class="g">이김</span>' : '<span class="r">못함</span>'}</td><td class="${c}">${j}</td></tr>`; }).join("") + `</table></div>`;
+}
+
+// ═══════════════════════ 시작 ═══════════════════════
+function downloadCSV() {
+  const S = APP.S, dl = (name, text) => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["\ufeff" + text], { type: "text/csv" })); a.download = "1225_Claude_U20_" + name; a.click(); };
+  dl("trades.csv", COLS.trades.join(",") + "\n" + S.trades.map(t => csvLine(t, COLS.trades)).join(""));
+  dl("signals.csv", COLS.signals.join(",") + "\n" + STORE.mem.signals.map(t => csvLine(t, COLS.signals)).join(""));
+}
+function bind() {
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    if (b.dataset.tab) { APP.tab = b.dataset.tab; APP.page = 0; renderTab(true); }
+    if (b.dataset.pg) { APP.page = Math.max(0, APP.page + +b.dataset.pg); renderTab(true); }
+    if (b.id === "bPause") { APP.S.paused = !APP.S.paused; evt(APP.S.paused ? "신규진입 중단 (보유는 계속 관리)" : "신규진입 재개"); save(); renderAll(); }
+    if (b.id === "bFolder") { if (STORE.pendingRoot) STORE.pendingRoot.requestPermission({ mode: "readwrite" }).then(async (r) => { if (r === "granted") { STORE.dir = await STORE.pendingRoot.getDirectoryHandle("data", { create: true }); STORE.mode = "fsapi"; } renderAll(); }); else connectFolder(); }
+    if (b.id === "bBT") runBacktest();
+    if (b.id === "bDL") downloadCSV();
+    if (b.id === "bReset" && confirm("보유·청산 기록을 모두 지우고 새로 시작할까요? (CSV 파일은 지우지 않습니다)")) { localStorage.removeItem(LS); APP.S = newState(); APP.S.start = APP.nowFn(); evt("초기화"); save(); renderAll(); }
+  });
+  document.addEventListener("change", (e) => { const s = e.target.closest("select"); if (s && s.dataset.f) { APP.filt[s.dataset.f] = s.value; APP.page = 0; s.blur(); renderTab(true); } });
+}
+// CSV 첫 줄 머리글: 서버 모드는 파일이 없을 때만 머리글을 붙이도록 서버가 처리(__HDR__ 표시)
+async function init() {
+  APP.S = load() || newState(); if (!APP.S.start) APP.S.start = APP.nowFn();
+  bind(); await restoreFolder(); evt("화면 열림 — " + (VIA_SERVER ? "로컬 서버" : "파일 직접") + " 모드, 보유 " + APP.S.pos.length + " · 청산 " + APP.S.trades.length);
+  renderAll();
+  if (window.__TEST__) return;   // 자체시험용
+  setInterval(renderAll, 2000);
+  const loop = async () => { await tick(); setTimeout(loop, CFG.PRICE_SEC * 1000); }; loop();
+  window.addEventListener("beforeunload", save);
+}
+window.U20 = { APP, CFG, TRACKS, GROUPS, newState, tryEnter, onBar, onPrice, closePos, stats, backtestCore, btRows, btSummaryCSV, indicators, tick, scan, renderAll, writeSnapshots, STORE, NET };
+init();
+</script>
+</body>
+</html>
